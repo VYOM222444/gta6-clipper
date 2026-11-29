@@ -1017,3 +1017,13 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   1,090 cached baselines were stale). Now a 404 = no uploads (cached as "no Shorts" for max_age_days, its
   Shorts use the subscriber fallback) and the refresh goes on; the run budget / other errors still stop
   it. Check the next Researcher log: no "baselines stopped", far more than 20 refreshed. 262 tests.
+- 2026-11-29 (5 skills for tonight, all OFF by default, used via USE_SKILLS): from the 28 Nov reference
+  study + HotClip/PeakCut study. (1) deadair v3: pads 0.18 s after a word / 0.12 s before the next,
+  no cut under 0.2 s, and the clip ends on a finished sentence (last word ending . ! ? that is >= the loop
+  minimum and the payoff + 0.5 s; tag sentend). (2) memesfx fix: no payoff sound before max(3 s, 30% of
+  the clip) (28 Nov clip 08 had a ding at 1 s), and edits.limit_sfx: max 3 sounds, >= 1.5 s apart, none
+  in the last 0.6 s (payoff sound wins). (3) bleep (new): 1 kHz beep over masked swear words, original
+  audio muted there (tag bleepN; bleep_volume 0.8 = speech level). (4) centrelock (new): fill layout only;
+  if reframe.centre_share >= 0.9, static centre crop instead of following. (5) oneword (new): 1 word per
+  caption, 1.25x size. Checked: 268 tests; a real render_one with all forced on (fake transcriber).
+

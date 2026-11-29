@@ -226,3 +226,13 @@ def analyze(path, duration, cfg):
     except Exception as e:
         print(f"  note: smart crop skipped ({str(e)[:80]})")
     return out
+
+
+def centre_share(path, src_w, src_h):
+    """Share of the action path that a plain 9:16 centre crop already contains (29 Nov: the action was
+    inside it 83-89% of the time on two real clips). Empty path -> 1.0 (nothing to follow)."""
+    xs = [cx for _, cx in (path or []) if cx is not None]
+    if not xs:
+        return 1.0
+    half = min(0.5, (src_h * 9 / 16) / src_w / 2)
+    return sum(abs(x - 0.5) <= half for x in xs) / len(xs)

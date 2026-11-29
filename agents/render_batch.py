@@ -323,7 +323,7 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
                 print(f"  {row['batch_id']}: no video in download; formats listed with video: {len(vids)}")
                 print("   " + ((lf.stderr or lf.stdout).strip().splitlines() or ["(no output)"])[-1][:200])
                 return {"fetch_status": f"failed: bad download ({e})"[:140]}
-    plan, used, words, lang = None, src, None, ""
+    plan, used, words, lang, flags = None, src, None, "", {}
     if ecfg and has_audio and ecfg.get("remove_music"):
         used = remove_music(src, work, ecfg)
     if ecfg and has_audio:
@@ -346,10 +346,29 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
             edits.apply_payoff_sound(plan, kind, ecfg)
             if plan.get("payoff_sfx"):
                 print(f"  {row['batch_id']}: payoff sound: {plan['payoff_sfx']} at {plan['payoff']} s")
+            n = len(plan["impacts"]) + len(plan["whooshes"])
+            edits.limit_sfx(plan, ecfg)
+            if len(plan["impacts"]) + len(plan["whooshes"]) < n:
+                print(f"  {row['batch_id']}: sound effects {n} -> {len(plan['impacts']) + len(plan['whooshes'])}")
     if words is None:
         words, lang = transcriber.words(used) if has_audio else ([], "")
+    if plan and flags.get("deadair") and words:
+        min_end = max(edits.loop_min_end(plan["end"], ecfg), (plan.get("payoff") or 0) + 0.5)
+        new_end = edits.sentence_end(words, plan["end"], min_end)
+        if new_end < plan["end"]:
+            print(f"  {row['batch_id']}: ends on a finished sentence: {plan['end']} -> {new_end} s")
+            plan["end"], plan["sentence_end"] = new_end, True
+            plan["impacts"] = [t for t in plan["impacts"] if t < new_end - 0.3]
+            plan["whooshes"] = [t for t in plan["whooshes"] if t < new_end - 0.3]
+            plan["zooms"] = [z for z in plan["zooms"] if z < new_end - 0.5]
     words = render.mask_words(words, load_rules().get("captions", {}).get("mask_words", []))
     tpl = render.load_template(row["brand"])
+    if flags.get("oneword"):   # one big word at a time (reference study: 4 of 6 viral stream clips)
+        tpl["caption"] = {**tpl["caption"], "max_words": 1,
+                          "size": round(tpl["caption"]["size"] * (ecfg or {}).get("oneword_scale", 1.25))}
+        rf_one = True
+    else:
+        rf_one = False
     if style and style.get("layout"):
         tpl["layout"] = style["layout"]
     rf, rf_tags = None, []
@@ -360,6 +379,12 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
             tpl["layout"] = "split"
             tpl["split_cam_h"] = render.split_cam_h(rf["facecam"], w, h)
             rf_tags.append("split")
+        if flags.get("centrelock") and tpl.get("layout") == "fill" and rf["path"]:
+            share = reframe.centre_share(rf["path"], w, h)
+            if share >= (ecfg or {}).get("centrelock_share", 0.9):
+                print(f"  {row['batch_id']}: centre-lock (action in the centre {share:.0%} of the time)")
+                rf["path"] = []
+                rf_tags.append("centrelock")
         if tpl.get("layout") in ("fill", "split") and rf["path"]:
             rf_tags.append("follow")
         print(f"  {row['batch_id']}: facecam={'yes' if rf['facecam'] else 'no'}, layout={tpl.get('layout')}")
@@ -391,6 +416,20 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
         err = p.stderr.strip()
         return {"fetch_status": "done", "render_status": f"failed: {err[:80]} ... {err[-100:]}"}
     edit_tags = []
+    if flags.get("bleep") and has_audio:
+        spans = [(a, b) for a, b in edits.bleep_spans(words) if a < end]
+        if spans:
+            bl = work / f"{row['batch_id']}.bleep.mp4"
+            pb = subprocess.run(edits.bleep_cmd(tmp, bl, spans, (ecfg or {}).get("bleep_freq", 1000),
+                                                (ecfg or {}).get("bleep_volume", 0.8)), capture_output=True, text=True)
+            if pb.returncode == 0:
+                shutil.move(str(bl), str(tmp))
+                edit_tags.append(f"bleep{len(spans)}")
+                print(f"  {row['batch_id']}: bleeped {len(spans)} word(s)")
+            else:
+                print(f"  note: bleep skipped ({pb.stderr.strip()[-100:]})")
+    if rf_one:
+        edit_tags.append("oneword")
     if plan:
         plan["freeze_box"] = render.freeze_box(tpl, w, h, style, bool(row.get("hook_text")))
         impact = ecfg.get(f"{plan['payoff_sfx']}_path") if plan.get("payoff_sfx") else None
@@ -417,7 +456,9 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
             else:
                 print(f"  note: loop ending skipped ({(p3.stderr.strip()[-100:] if p3 else 'clip too short')})")
                 plan["loop"] = False
-        edit_tags = edits.tags(plan, bool(ecfg.get("remove_music")) and used != src)
+        edit_tags += edits.tags(plan, bool(ecfg.get("remove_music")) and used != src)
+        if plan.get("sentence_end"):
+            edit_tags.append("sentend")
     edit_tags += rf_tags
     if test:   # skill test: one file to compare, nothing else written
         test["out"].parent.mkdir(parents=True, exist_ok=True)
@@ -436,7 +477,7 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
 
 SKILL_TESTS = "_skill_tests"
 TESTABLE = ("deadair", "memesfx", "shake", "freeze", "loop", "zoom", "impact", "whoosh", "replay",
-            "end_after_payoff")
+            "end_after_payoff", "bleep", "centrelock", "oneword")
 
 
 def test_rows(rows, limit):

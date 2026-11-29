@@ -216,7 +216,12 @@ def word_gaps(words, rms, payoff=None, cfg=None, frame=FRAME):
     db = 20 * np.log10(np.maximum(np.asarray(rms, dtype="float64"), 1e-6))
     dur = len(db) * frame
     loud = float(np.percentile(db, 90))
-    gap_min, pad = cfg.get("deadair_gap", 0.3), cfg.get("deadair_word_pad", 0.08)
+    gap_min = cfg.get("deadair_gap", 0.3)
+    # v3 (29 Nov, HotClip study): keep a bit more speech after a word than before the next one, and
+    # never remove a sliver shorter than deadair_min_cut (tiny cuts sound choppy, not snappy)
+    pad_after = cfg.get("deadair_pad_after", cfg.get("deadair_word_pad", 0.08))
+    pad_before = cfg.get("deadair_pad_before", cfg.get("deadair_word_pad", 0.08))
+    min_cut = cfg.get("deadair_min_cut", 0.1)
     zone = (payoff - cfg.get("deadair_protect", 2.0), payoff + 0.5) if payoff is not None else None
     gaps = [(0.0, words[0]["start"], True)] + [(a["end"], b["start"], False) for a, b in zip(words, words[1:])]
     cuts = []
@@ -226,11 +231,11 @@ def word_gaps(words, rms, payoff=None, cfg=None, frame=FRAME):
         seg = db[int(a / frame):max(int(b / frame), int(a / frame) + 1)]
         if seg.size and float(np.percentile(seg, 90)) > loud - cfg.get("deadair_game_db", 6):
             continue                                       # loud game moment: keep it
-        a, b = (0.0 if first else a + pad), b - pad
+        a, b = (0.0 if first else a + pad_after), b - pad_before
         parts = [(a, b)]
         if zone and a < zone[1] and b > zone[0]:
             parts = [(a, min(b, zone[0])), (max(a, zone[1]), b)]
-        cuts += [(round(x, 2), round(y, 2)) for x, y in parts if y - x >= 0.1]
+        cuts += [(round(x, 2), round(y, 2)) for x, y in parts if y - x >= max(0.1, min_cut)]
     budget, total, chosen = cfg.get("deadair_max_share", 0.4) * dur, 0.0, []
     for a, b in sorted(cuts, key=lambda c: c[0] - c[1]):              # longest gaps first
         if total + (b - a) <= budget and dur - total - (b - a) >= cfg.get("min_seconds", 8):
@@ -323,11 +328,63 @@ def apply_payoff_sound(p, kind, cfg):
     impact is off it gets one anyway. Returns the plan."""
     if not kind or p.get("payoff") is None or p["payoff"] >= p["end"]:
         return p
+    # 29 Nov fix: the "payoff" is the loudest moment after 1 s, so an early shout made the ding land at
+    # 1 s (28 Nov clip 08). No payoff sound before payoff_sound_min_s / payoff_sound_min_share of the clip.
+    if p["payoff"] < max(cfg.get("payoff_sound_min_s", 3.0), cfg.get("payoff_sound_min_share", 0.3) * p["end"]):
+        return p
     p["payoff_sfx"] = kind
     p["impact_volume"] = cfg.get(f"{kind}_volume", 0.9 if kind == "boom" else 0.6)
     if not p["impacts"]:
         p["impacts"] = [p["payoff"]]
     return p
+
+
+def limit_sfx(p, cfg=None):
+    """At most sfx_max sound effects, >= sfx_gap s apart, none in the last sfx_tail s of the clip
+    (HotClip: "more than 3 sounds cheap"; Kallaway: over-editing hurts). The payoff impact / boom /
+    ding wins, then whooshes in time order. Sounds inside a slow-mo replay (after the end) are kept."""
+    cfg = cfg or {}
+    mx, gap, tail = cfg.get("sfx_max", 3), cfg.get("sfx_gap", 1.5), cfg.get("sfx_tail", 0.6)
+    end = p["end"]
+    cands = [("impacts", t) for t in p["impacts"] if t <= end] + [("whooshes", t) for t in p["whooshes"]]
+    cands.sort(key=lambda c: (c[0] != "impacts", c[1]))
+    kept = []
+    for kind, t in cands:
+        if len(kept) >= mx or t > end - tail or any(abs(t - k[1]) < gap for k in kept):
+            continue
+        kept.append((kind, t))
+    p["impacts"] = sorted([t for k, t in kept if k == "impacts"] + [t for t in p["impacts"] if t > end])
+    p["whooshes"] = sorted(t for k, t in kept if k == "whooshes")
+    return p
+
+
+def sentence_end(words, end, min_end):
+    """End the clip on a finished sentence (PeakCut _snap idea; 28 Nov clip 03 ended "...the word").
+    If the clip's last word is not the end of a sentence, move the end back to the last word ending in
+    . ! ? that is >= min_end, plus a 0.25 s breath. Returns the (possibly earlier) end."""
+    ws = [w for w in (words or []) if w.get("end", 0) <= end + 0.05]
+    if not ws or str(ws[-1].get("word", "")).strip().endswith((".", "!", "?")):
+        return end
+    for w in reversed(ws):
+        if str(w.get("word", "")).strip().endswith((".", "!", "?")) and w["end"] >= min_end:
+            return round(min(end, w["end"] + 0.25), 2)
+    return end
+
+
+def bleep_spans(words, pad=0.03):
+    """[(start, end)] of the words the captions masked (they contain '*')."""
+    return [(round(max(0.0, w["start"] - pad), 2), round(w["end"] + pad, 2))
+            for w in (words or []) if "*" in str(w.get("word", "")) and w.get("end", 0) > w.get("start", 0)]
+
+
+def bleep_cmd(src, dst, spans, freq=1000, volume=0.8):
+    """Mute the audio over each span and lay a beep tone on it (basic filters, old-ffmpeg safe)."""
+    on = "+".join(f"between(t,{a},{b})" for a, b in spans)
+    af = (f"[0:a]volume=0:enable='{on}'[m];"
+          f"sine=frequency={freq}:sample_rate=48000,volume={volume}[s0];[s0]volume=0:enable='not({on})'[s];"
+          f"[m][s]amix=inputs=2:duration=first:dropout_transition=0,volume=2[a]")
+    return ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-filter_complex", af,
+            "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", str(dst)]
 
 
 def experiment_flags(flags, batch_id, experiments):
