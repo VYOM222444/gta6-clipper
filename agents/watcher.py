@@ -141,7 +141,7 @@ def build_prompt(c, windows, rules):
         where = ("You are shown the whole video. Use `segment` 0 and give `start`/`end` in "
                  "seconds from the start of the video.")
     shape = (f"Winning GTA 6 Shorts right now follow this story shape: {rules['structure_line']}.\n"
-             "Choose start/end so each clip follows that shape as far as the footage allows.\n"
+             "Kallaway's structure above comes first; use this shape only to fine-tune within it.\n"
              if rules.get("structure_line") else "")
     tricks = skills.fit_line(rules.get("viral_tricks"))
     fit = (f"The editing tricks going viral right now (we add them when editing):\n{tricks}\n"
@@ -159,6 +159,19 @@ Return up to 5 of the best clip-worthy moments, best first. A good moment:
 - has its payoff (funny, shocking, impressive, hype) within the first {hook['payoff_by_second']} seconds of the clip
 - has the right length for its content type ({lengths}); start right before the action, end right after the payoff (no dead air)
 - shows clear emotion: laughter, shock, rage, hype or "wow"
+- has contrast: what you expect vs what actually happens
+
+Cut every clip to Kallaway's Short structure (choose `start` and `end` for it):
+1. HOOK (0-2 s): start on the frame where it is already clear who or what the clip is about and something
+   is happening (the streamer reacting, the car already moving, the NPC already in shot). Up to 3 s of
+   setup is allowed only when the joke needs it AND the subject is on screen during it ("watch this"
+   before a stunt). Never start on walking around, loading, menus, or talk that only sets things up.
+2. LOCK-IN (2-10 s): what the opening suggests is visibly happening or building; no bait and switch.
+3. PAYOFF: the funniest / most shocking / most impressive beat, by {hook['payoff_by_second']} s.
+4. END: cut right after the payoff and the reaction to it. Never include the next scene, a transition,
+   a new topic, or the streamer moving on.
+One idea per clip: if a stretch holds two separate moments, return them as two moments (they may sit
+right next to each other; they must not overlap).
 {shape}{fit}Set `has_promo` true if the moment contains a sponsor read, ad, merch or channel promo.
 `quality` 1-10: how likely this is to go viral as a Short (be strict; 8+ only for genuinely great moments).
 `content_type`: chaos (gameplay mayhem), reaction (streamer reacting), news (announcements/updates), secret (hidden detail/easter egg), tip (how-to).
@@ -225,6 +238,12 @@ def used_spans(batch_rows, posted_rows, moments):
     return spans
 
 
+def span_overlap(a, b):
+    """Overlap of two (start, end) spans as a share of the shorter one."""
+    shorter = min(a[1] - a[0], b[1] - b[0]) or 1
+    return max(min(a[1], b[1]) - max(a[0], b[0]), 0) / shorter
+
+
 def gate(m, vid, start, channel_id, used, block_ids, cfg):
     if channel_id in block_ids:
         return "rejected_blocklist"
@@ -268,7 +287,7 @@ def moments_from_answer(answer, job, used, block_ids, rules, now):
     c, windows, cfg = job["candidate"], job["windows"], rules["watcher"]
     vid = str(c["video_id"])
     signal = "+".join(sorted({p for r in job["signal_rows"] for p in str(r.get("signal", "")).split("+") if p})) or "whole"
-    rows, seen = [], set()
+    rows, seen, mine = [], set(), []
     for m in answer.get("moments", [])[:5]:
         span = to_absolute(m, windows)
         if not span:
@@ -279,8 +298,12 @@ def moments_from_answer(answer, job, used, block_ids, rules, now):
             continue
         seen.add(start)
         status = gate(m, vid, start, c.get("channel_id", ""), used, block_ids, cfg)
+        # no two ready moments on top of each other; neighbours (a split stretch) are fine
+        if status == "ready" and any(span_overlap((start, end), sp) >= cfg.get("duplicate_overlap", 0.5)
+                                     for sp in mine):
+            status = "rejected_used"
         if status == "ready":
-            used.add((vid, start))  # no two ready moments on top of each other
+            mine.append((start, end))
         ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
         rows.append({
             "moment_id": f"{vid}-g{start}", "video_id": vid, "start_s": start, "end_s": end,
@@ -296,6 +319,7 @@ def moments_from_answer(answer, job, used, block_ids, rules, now):
             "fit_note": (m.get("fit_note") or "")[:200] if rules.get("viral_tricks") else "",
             "kallaway": kallaway_score(m), "warnings": warnings(m),
         })
+    used.update((vid, a) for a, _ in mine)   # later calls in this run skip these spots
     return rows
 
 
