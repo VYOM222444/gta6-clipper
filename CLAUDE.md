@@ -993,3 +993,13 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   (`experiments.deadair` = 0.0): test with cell 5 TEST_SKILLS = "deadair". Checked on real speech (24 s
   -> 20.1 s, 10 gaps cut) with ffmpeg; Whisper model can't download in the chat sandbox, so the words were
   stand-ins. 258 tests.
+- 2026-11-29 (28 Nov batch review, 2 fixes + re-render): owner rendered the 28 Nov batch with USE_SKILLS
+  deadair,memesfx and sent all 10 clips. 6 fine (05 06 07 08 10, 01 = owner's call: near-nude character).
+  Broken: (1) 03 / 04 / 09 were 4-5 s: the LOOP ending (not the new skills) ends ~2 s after the payoff, and
+  the payoff = loudest moment after 1 s, so an early shout chopped the clip and lost the action. Fix:
+  `edits.loop_window(..., min_end)` + `loop_min_end` = max(min_seconds 8, `loop_min_share` 0.7 x clip);
+  a payoff earlier than that -> the loop ends in the clip's own last `loop_tail` s. (2) 02 / 04 Hindi
+  captions were empty boxes: Noto Sans Devanagari was downloaded but never used. `render.script_font`
+  switches captions / hook / label with Devanagari letters to it (checked with libass + the real fonts).
+  New: notebook cell 5 `RERENDER = "id,id"` (env CLIPPER_RERENDER) renders those batch_ids again even if
+  done or old (only them); the new mp4 replaces the old one in Drive. 261 tests.

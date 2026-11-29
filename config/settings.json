@@ -194,6 +194,7 @@
       "freeze_zoom": 1.08,
       "loop_max_start": 0.5,
       "loop_tail": 2.0,
+      "loop_min_share": 0.7,
       "loop_fps": 10,
       "_new_skills_note": "deadair (dead-air cutter) and memesfx (boom / ding on the payoff) are built but OFF (0.0) until the owner has tested them on real clips (render notebook cell 5: TEST_SKILLS); switch on with 1.0.",
       "deadair_drop_db": 20,

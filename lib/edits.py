@@ -407,14 +407,25 @@ def loop_cmd(src, dst, start, end, has_audio=True, fade=0.03):
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart", str(dst)]
 
 
-def loop_window(p, duration, tail=2.0):
+def loop_window(p, duration, tail=2.0, min_end=None):
     """Where a looped clip may end, in seconds of the finished clip: from just after the payoff
     (+ freeze) to `tail` s later, so it always 'ends right after the payoff' (owner chose this over
-    running on until the scene looks like the start, 27 Nov). No payoff known -> the last `tail` s."""
+    running on until the scene looks like the start, 27 Nov). No payoff known -> the last `tail` s.
+    `min_end` (29 Nov fix: 28 Nov batch had 4-5 s clips because an early shout was taken as the
+    payoff): a loop never ends before it; a payoff that early -> the clip's own last `tail` s."""
+    natural = (round(max(0.0, duration - tail), 2), round(duration, 2))
     if p.get("payoff") is None:
-        return round(max(0.0, duration - tail), 2), round(duration, 2)
+        return natural
     lo = p["payoff"] + (p["freeze"][1] if p.get("freeze") else 0) + 0.3   # after the freeze too
+    if min_end is not None and lo < min(min_end, duration - tail):
+        return natural
     return round(lo, 2), round(min(duration, lo + tail), 2)
+
+
+def loop_min_end(duration, cfg=None):
+    """Earliest end of a looped clip: max(min_seconds, loop_min_share of the clip the Watcher chose)."""
+    cfg = cfg or {}
+    return max(cfg.get("min_seconds", 8), cfg.get("loop_min_share", 0.7) * duration)
 
 
 def zoom_chain(src, dst, zooms, w, h, amount=0.12, hold=0.7):

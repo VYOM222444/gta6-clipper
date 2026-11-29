@@ -53,10 +53,15 @@ def _batch_day(row):
         return date.min
 
 
-def to_render(rows, limit, max_age_days=None, today=None):
+def to_render(rows, limit, max_age_days=None, today=None, rerender=()):
     """Approved, not-yet-rendered rows, NEWEST batch first (trends fade fast). Rows from batches
-    older than max_age_days are skipped (stale moments are not worth a render or a post)."""
+    older than max_age_days are skipped (stale moments are not worth a render or a post).
+    `rerender` (env CLIPPER_RERENDER, notebook cell 5 RERENDER): these batch_ids are rendered again
+    even when done or older (owner's fix-ups); then ONLY they are rendered."""
     today = today or datetime.now(timezone.utc).date()
+    if rerender:
+        want = set(rerender)
+        return [r for r in rows if r.get("batch_id") in want][:limit]
     out = []
     for r in rows:
         if str(r.get("approved", "")).strip().lower() not in YES:
@@ -402,7 +407,7 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
             looped = work / f"{row['batch_id']}.loop.mp4"
             _, _, tdur, t_audio = probe(tmp)
             frames, lfps = reframe.read_gray(tmp, ecfg.get("loop_fps", 10), 48)
-            lo, hi = edits.loop_window(plan, tdur, ecfg.get("loop_tail", 2.0))
+            lo, hi = edits.loop_window(plan, tdur, ecfg.get("loop_tail", 2.0), edits.loop_min_end(tdur, ecfg))
             pts = edits.loop_points(frames, lfps, lo, hi, ecfg.get("loop_max_start", 0.5))
             p3 = (subprocess.run(edits.loop_cmd(tmp, looped, pts[0], pts[1], t_audio), capture_output=True, text=True)
                   if pts else None)
@@ -499,8 +504,14 @@ def main():
         return 0 if run_skill_test(skills, rows, cfg, transcriber, js_runtime, ecfg, style, limit) else 1
     limit = int(os.environ.get("CLIPPER_MAX_CLIPS") or 0) or cfg["max_clips_per_run"]
     max_age = cfg.get("max_batch_age_days", 1)
-    todo = to_render(rows, limit, max_age)
-    print(f"{len(todo)} approved clips to render (newest first; batches older than {max_age} day(s) skipped).")
+    again = [s.strip() for s in os.environ.get("CLIPPER_RERENDER", "").split(",") if s.strip()]
+    todo = to_render(rows, limit, max_age, rerender=again)
+    if again:
+        missing = sorted(set(again) - {r.get("batch_id") for r in todo})
+        print(f"Re-rendering {len(todo)} clip(s): {', '.join(r['batch_id'] for r in todo)}"
+              + (f" (not found in the Batch tab: {', '.join(missing)})" if missing else ""))
+    else:
+        print(f"{len(todo)} approved clips to render (newest first; batches older than {max_age} day(s) skipped).")
     if not todo:
         print("Nothing to do. Type 'yes' in the approved column of the Batch tab first.")
         return 0

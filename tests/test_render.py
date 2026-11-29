@@ -213,3 +213,11 @@ def test_cookies_and_bot_block(tmp_path, monkeypatch):
     assert cmd[cmd.index("--cookies") + 1] == str(c)
     assert rb.is_bot_block("ERROR: [youtube] x: Sign in to confirm you’re not a bot.")
     assert not rb.is_bot_block("ERROR: ffmpeg exited with code 222")
+
+
+def test_hindi_captions_use_the_devanagari_font():
+    assert render.script_font("क्या हुआ") == "{\\fnNoto Sans Devanagari}"
+    assert render.script_font("WHAT HAPPENED") == ""
+    chunks = [{"start": 0.0, "end": 1.0, "words": ["भाई", "देख"]}]
+    lines = render.caption_events(chunks, {"captions": "phrase"}, {"size": 80, "uppercase": True}, "&H0", "&H1", 5)
+    assert "\\fnNoto Sans Devanagari" in lines[0][2]

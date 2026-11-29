@@ -231,3 +231,11 @@ def test_shift_words_moves_words_onto_the_cut_clip():
     out = edits.shift_words(w, [(0.9, 1.6), (4.9, 6.0)])
     assert [x["word"] for x in out] == ["w0", "w2"]      # w1 was in the removed part
     assert out[0]["start"] == 0.1 and out[1]["start"] == 0.8
+
+
+def test_loop_never_ends_before_the_minimum():
+    # 28 Nov: an early shout (payoff 2.4 s) cut a 16 s clip to 4.4 s
+    assert edits.loop_min_end(16, {"min_seconds": 8, "loop_min_share": 0.7}) == 11.2
+    assert edits.loop_window({"payoff": 2.4, "freeze": None}, 16, 2.0, 11.2) == (14.0, 16.0)
+    assert edits.loop_window({"payoff": 12.0, "freeze": None}, 16, 2.0, 11.2) == (12.3, 14.3)
+    assert edits.loop_window({"payoff": 3.0, "freeze": None}, 6.0, 2.0, 8) == (4.0, 6.0)   # short clip: its end
