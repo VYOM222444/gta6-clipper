@@ -91,6 +91,9 @@ def moment_score(m, label, now, cfg):
     fit = str(m.get("trick_fit") or "").strip()
     if fit:   # small bonus for moments that suit today's viral tricks; quality still decides
         s += cfg.get("trick_fit_weight", 0.1) * (_f(fit) - 5)
+    k = str(m.get("kallaway") or "").strip()
+    if k:   # Kallaway checklist (29 Nov, owner: rank low scores lower, never reject)
+        s += cfg.get("kallaway_weight", 0.3) * (_f(k) - 5)
     found = re.match(r"(\d+) Shorts already", str(m.get("saturation", "")))
     if found:
         s -= cfg["partly_clipped_penalty"] * int(found.group(1))

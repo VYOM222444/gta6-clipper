@@ -381,6 +381,7 @@
     "age_penalty_per_hour": 0.03,
     "partly_clipped_penalty": 0.5,
     "trick_fit_weight": 0.1,
+    "kallaway_weight": 0.3,
     "_trick_fit_note": "score += weight x (trick_fit - 5): fit 10 = +0.5, fit 1 = -0.4 (quality 1-10 still decides)"
   },
   "posts": {
