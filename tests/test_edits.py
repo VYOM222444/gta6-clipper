@@ -239,3 +239,46 @@ def test_loop_never_ends_before_the_minimum():
     assert edits.loop_window({"payoff": 2.4, "freeze": None}, 16, 2.0, 11.2) == (14.0, 16.0)
     assert edits.loop_window({"payoff": 12.0, "freeze": None}, 16, 2.0, 11.2) == (12.3, 14.3)
     assert edits.loop_window({"payoff": 3.0, "freeze": None}, 6.0, 2.0, 8) == (4.0, 6.0)   # short clip: its end
+
+
+# --- 29 Nov skills ---------------------------------------------------------
+def _p(**k):
+    base = {"end": 20.0, "impacts": [], "whooshes": [], "payoff": None, "zooms": []}
+    base.update(k); return base
+
+
+def test_payoff_sound_skips_early_payoff():
+    p = edits.apply_payoff_sound(_p(payoff=1.0), "ding", {})
+    assert "payoff_sfx" not in p and p["impacts"] == []
+    p = edits.apply_payoff_sound(_p(payoff=12.0), "ding", {})
+    assert p["payoff_sfx"] == "ding" and p["impacts"] == [12.0]
+
+
+def test_limit_sfx_max_gap_tail():
+    p = edits.limit_sfx(_p(impacts=[10.0, 25.0], whooshes=[1.0, 1.5, 5.0, 9.5, 14.0, 19.7]))
+    assert p["impacts"] == [10.0, 25.0]          # payoff kept, replay sound (after end) kept
+    assert p["whooshes"] == [1.0, 5.0]            # 1.5 too close, 9.5 near payoff, 3 max, 19.7 in tail
+
+
+def test_sentence_end():
+    ws = [{"word": "We", "start": 8, "end": 8.3}, {"word": "won!", "start": 8.3, "end": 9.0},
+          {"word": "and", "start": 9.2, "end": 9.5}, {"word": "the", "start": 9.5, "end": 9.8}]
+    assert edits.sentence_end(ws, 10.0, 8.0) == 9.25
+    assert edits.sentence_end(ws, 10.0, 9.5) == 10.0      # no sentence end late enough
+    assert edits.sentence_end(ws[:2], 10.0, 8.0) == 10.0  # already finished
+
+
+def test_bleep_spans_and_cmd():
+    ws = [{"word": "f******", "start": 2.0, "end": 2.4}, {"word": "nice", "start": 3, "end": 3.3}]
+    sp = edits.bleep_spans(ws)
+    assert sp == [(1.97, 2.43)]
+    cmd = " ".join(edits.bleep_cmd("a.mp4", "b.mp4", sp))
+    assert "between(t,1.97,2.43)" in cmd and "sine=frequency=1000" in cmd
+
+
+def test_deadair_v3_min_cut_and_pads():
+    spans = [(1.0, 1.5), (1.95, 2.5), (3.5, 19.5)]
+    cfg = {**DA2, "deadair_pad_after": 0.18, "deadair_pad_before": 0.12, "deadair_min_cut": 0.2}
+    keep = edits.word_gaps(words_at(spans), talk_track(20, spans), None, cfg)
+    assert keep[0] == (0.88, 2.68)        # 0.45 s gap -> 0.15 s cut is under 0.2: left alone
+    assert keep[1][0] == 3.38             # 0.18 s after "b", 0.12 s before "c"

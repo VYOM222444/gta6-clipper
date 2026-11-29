@@ -221,3 +221,10 @@ def test_hindi_captions_use_the_devanagari_font():
     chunks = [{"start": 0.0, "end": 1.0, "words": ["भाई", "देख"]}]
     lines = render.caption_events(chunks, {"captions": "phrase"}, {"size": 80, "uppercase": True}, "&H0", "&H1", 5)
     assert "\\fnNoto Sans Devanagari" in lines[0][2]
+
+
+def test_centre_share():
+    from lib import reframe
+    assert reframe.centre_share([], 1920, 1080) == 1.0
+    path = [(i, 0.5) for i in range(9)] + [(9, 0.95)]
+    assert abs(reframe.centre_share(path, 1920, 1080) - 0.9) < 1e-9
