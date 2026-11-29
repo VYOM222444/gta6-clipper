@@ -90,3 +90,19 @@ def test_rerender_picks_listed_clips_even_when_done_or_old():
     got = to_render(rows, 10, 1, today=date(2026, 12, 5), rerender=["2026-11-28-02"])
     assert [r["batch_id"] for r in got] == ["2026-11-28-02"]
     assert [r["batch_id"] for r in to_render(rows, 10, None)] == ["2026-11-29-01"]
+
+
+def test_urdu_is_transcribed_again_as_hindi():
+    from types import SimpleNamespace as NS
+    from agents.render_batch import Transcriber
+    calls = []
+
+    class M:
+        def transcribe(self, audio, **kw):
+            calls.append(kw.get("language"))
+            w = NS(word=" ہم" if kw.get("language") is None else " हम", start=0.0, end=0.4)
+            return [NS(words=[w])], NS(language=kw.get("language") or "ur")
+    t = Transcriber.__new__(Transcriber)
+    t.model = M()
+    words, lang = t._run(None)
+    assert calls == [None, "hi"] and lang == "hi" and words[0]["word"] == "हम"

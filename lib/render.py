@@ -170,7 +170,9 @@ def has_devanagari(text):
 def script_font(text):
     """ASS font switch for Hindi (Devanagari) text: Anton/Poppins have no Hindi letters, so libass
     drew empty boxes (28 Nov batch, clips 02 + 04). Latin text keeps the template font."""
-    return f"{{\\fn{DEVANAGARI_FONT}}}" if has_devanagari(text) else ""
+    # \fsp0: the templates' letter spacing (1) makes libass draw each Hindi letter on its own, so vowel
+    # signs fall off their letters (29 Nov batch, clips 01 02 05 08). Spacing 0 = proper Hindi.
+    return f"{{\\fn{DEVANAGARI_FONT}\\fsp0}}" if has_devanagari(text) else ""
 
 
 def caption_events(chunks, style, cap, hl, white, duration):

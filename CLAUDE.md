@@ -1026,4 +1026,10 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   audio muted there (tag bleepN; bleep_volume 0.8 = speech level). (4) centrelock (new): fill layout only;
   if reframe.centre_share >= 0.9, static centre crop instead of following. (5) oneword (new): 1 word per
   caption, 1.25x size. Checked: 268 tests; a real render_one with all forced on (fake transcriber).
+- 2026-11-29 (29 Nov batch review, Hindi caption fix): Hindi captions had vowel signs split off their
+  letters (clips 01 02 05 08). Cause: the templates' letter spacing (Spacing 1) makes libass place each
+  Devanagari glyph on its own (no shaping). Fix: script_font adds \fsp0 with the Hindi font (checked with
+  a real render). Clip 04: Whisper said "ur" and wrote Urdu script (boxes, no font) -> Transcriber now
+  transcribes again with language="hi" when it detects Urdu (HINDI_AS). Review notes: 01 and 04 are story
+  cutscenes (Rockstar rule: no isolated cutscenes) -> not posted; 10 has no GTA 6 on screen.
 

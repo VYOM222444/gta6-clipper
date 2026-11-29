@@ -154,6 +154,9 @@ def is_gpu_error(exc):
     return any(k in str(exc).lower() for k in GPU_ERRORS)
 
 
+HINDI_AS = ("ur",)   # Whisper languages that are really our Hindi streamers: transcribe again as Hindi
+
+
 class Transcriber:
     """Whisper word timestamps. Uses the GPU when it works; if the GPU is missing a library
     (Colab: "libcublas.so.12 is not found") it switches to the CPU once and carries on."""
@@ -181,7 +184,11 @@ class Transcriber:
 
     def _run(self, audio):
         segments, info = self.model.transcribe(audio, word_timestamps=True, vad_filter=True)
-        return words_from_segments(list(segments)), info.language   # list(): errors surface here
+        words, lang = words_from_segments(list(segments)), info.language   # list(): errors surface here
+        if lang in HINDI_AS:   # spoken Hindi heard as Urdu: Urdu script showed as boxes (29 Nov clip 04)
+            segments, _ = self.model.transcribe(audio, word_timestamps=True, vad_filter=True, language="hi")
+            words, lang = words_from_segments(list(segments)), "hi"
+        return words, lang
 
     def words(self, path):
         # Decode with ffmpeg ourselves: faster-whisper's own decoder (PyAV) breaks when Colab
