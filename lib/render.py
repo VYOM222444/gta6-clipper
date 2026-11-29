@@ -160,6 +160,19 @@ def caption_y(position, fg_h, top, size):
     return min(y, SAFE_BOTTOM - size)
 
 
+DEVANAGARI_FONT = "Noto Sans Devanagari"   # downloaded in Colab with the other fonts (settings.render.fonts)
+
+
+def has_devanagari(text):
+    return any("\u0900" <= ch <= "\u097f" for ch in text)
+
+
+def script_font(text):
+    """ASS font switch for Hindi (Devanagari) text: Anton/Poppins have no Hindi letters, so libass
+    drew empty boxes (28 Nov batch, clips 02 + 04). Latin text keeps the template font."""
+    return f"{{\\fn{DEVANAGARI_FONT}}}" if has_devanagari(text) else ""
+
+
 def caption_events(chunks, style, cap, hl, white, duration):
     """Caption Dialogue texts: [(start, end, text)]. word_by_word shows one word at a time."""
     out = []
@@ -179,7 +192,7 @@ def caption_events(chunks, style, cap, hl, white, duration):
         text = " ".join(words)
         fs = fit_size(text, cap["size"])
         parts = [f"{{\\c{hl}}}{w}{{\\c{white}}}" if i == k else w for i, w in enumerate(words)]
-        lines.append((a, b, f"{{\\fs{fs}{POP}}}" + " ".join(parts)))
+        lines.append((a, b, f"{{\\fs{fs}{POP}}}" + script_font(text) + " ".join(parts)))
     return lines
 
 
@@ -255,14 +268,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     if title_label and st.get("title_label"):
         text = title_label.upper()
         lines.append(f"Dialogue: 2,{ass_time(0)},{end},Label,,0,0,0,,{{\\pos({W // 2},{label_y})"
-                     f"\\fs{fit_size(text, lab['size'], 900, 0.46)}}}{ass_text(text)}")
+                     f"\\fs{fit_size(text, lab['size'], 900, 0.46)}}}{script_font(text)}{ass_text(text)}")
     if hook_text and st.get("hook_text"):
         text = hook_text.upper()
         hook_end = duration if hook_full else min(hk["seconds"], duration)
         anim = "" if hook_full else f"{POP}\\fad(0,200)"
         lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(hook_end)},Hook,,0,0,0,,"
                      f"{{\\pos({W // 2},{hook_y})\\fs{fit_size(text, hk['size'], 980, 0.5)}{anim}}}"
-                     f"{ass_text(text)}")
+                     f"{script_font(text)}{ass_text(text)}")
     if credit:
         lines.append(f"Dialogue: 1,{ass_time(0)},{end},Credit,,0,0,0,,{{\\pos({cr['margin_x']},{credit_y})}}"
                      f"via {ass_text(credit)}")

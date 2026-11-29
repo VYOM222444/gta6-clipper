@@ -79,3 +79,14 @@ def test_use_skills_switches_them_on_for_this_render_only(monkeypatch):
     assert rb.main() == 0
     assert seen == [(f"{today}-01", {"deadair": True, "memesfx": True}, None)]   # a normal render, not a test
     assert ws.get_all_records()[0]["render_status"] == "done"                     # Batch updated as usual
+
+
+def test_rerender_picks_listed_clips_even_when_done_or_old():
+    from datetime import date
+    rows = [{"batch_id": "2026-11-28-02", "approved": "yes", "render_status": "done", "batch_date": "2026-11-28"},
+            {"batch_id": "2026-11-28-05", "approved": "yes", "render_status": "done", "batch_date": "2026-11-28"},
+            {"batch_id": "2026-11-29-01", "approved": "yes", "render_status": "", "batch_date": "2026-11-29"}]
+    from agents.render_batch import to_render
+    got = to_render(rows, 10, 1, today=date(2026, 12, 5), rerender=["2026-11-28-02"])
+    assert [r["batch_id"] for r in got] == ["2026-11-28-02"]
+    assert [r["batch_id"] for r in to_render(rows, 10, None)] == ["2026-11-29-01"]
