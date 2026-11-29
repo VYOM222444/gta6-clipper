@@ -1003,3 +1003,17 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   switches captions / hook / label with Devanagari letters to it (checked with libass + the real fonts).
   New: notebook cell 5 `RERENDER = "id,id"` (env CLIPPER_RERENDER) renders those batch_ids again even if
   done or old (only them); the new mp4 replaces the old one in Drive. 261 tests.
+- 2026-11-29 (health check): all runs green since #57 (the 3 Researcher failures 28 Nov 09:12-09:27 UTC
+  were the counter race it fixed). Google's Flash-Lite 500/day limit was used up by ~09:30 UTC 28 Nov
+  (Research tab: 441 analyses 08:30-09:30 vs counter 267 = the pre-#57 lost counts), so later Researcher
+  runs analysed 0-8 each (111 in 24 h). 29 Nov = first full day with an honest counter: if "limit: 500"
+  shows again while the counter is < ~400, Google counts calls we don't (e.g. refunded 503s). Same doubt
+  for Flash: a daily 429 at 01:11 UTC with our Flash counter at 8/15 (fell back to Flash-Lite; Flash
+  answered again at 07:10). A deep run that ends with a 429 seconds after the Pacific reset (07:59 run,
+  429 at 08:00:07) starts no next run; the next deep cron restarts the chain. Fix: `Baselines.refresh`
+  stopped at the first channel whose uploads playlist answered 404 playlistNotFound (both 29 Nov 02:03
+  steps: "baselines stopped after 19/20 channels"; channels come from a set, so a random part of every
+  run's refreshes was lost while that channel stays among the collected Shorts, up to 14 days; 508 of
+  1,090 cached baselines were stale). Now a 404 = no uploads (cached as "no Shorts" for max_age_days, its
+  Shorts use the subscriber fallback) and the refresh goes on; the run budget / other errors still stop
+  it. Check the next Researcher log: no "baselines stopped", far more than 20 refreshed. 262 tests.

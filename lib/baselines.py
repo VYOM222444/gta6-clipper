@@ -7,12 +7,27 @@ Cached in data/channel_baselines.json for `max_age_days`, committed by the Resea
 The Short being judged is always left out of its own channel's median.
 """
 import json
+import re
 import statistics
 from datetime import datetime, timedelta, timezone
 
 from lib.config import REPO_ROOT
+from lib.youtube import QuotaExceeded, YouTubeError
 
 PATH = REPO_ROOT / "data" / "channel_baselines.json"
+NOT_FOUND = re.compile(r"^\w+: 404\b")   # lib.youtube error text: "<endpoint>: 404 <reason>: ..."
+
+
+def _uploads(yt, channel_id, n):
+    """The channel's latest upload ids. [] when YouTube answers 404 (no public uploads list: a
+    deleted or hidden channel): that is about this one channel and must not stop the refresh of
+    all the others. The run's quota budget and other errors still stop it."""
+    try:
+        return yt.recent_uploads(channel_id, n)
+    except YouTubeError as e:
+        if isinstance(e, QuotaExceeded) or not NOT_FOUND.match(str(e)):
+            raise
+        return []
 
 
 def _parse(s):
@@ -54,7 +69,7 @@ class Baselines:
         min_age = timedelta(days=cfg.get("min_age_days", 2))
         for ch in todo:
             try:
-                ids = yt.recent_uploads(ch, cfg.get("recent_uploads", 30))
+                ids = _uploads(yt, ch, cfg.get("recent_uploads", 30))
                 vids = yt.videos(ids, parts="snippet,statistics,contentDetails") if ids else []
             except Exception as e:   # QuotaExceeded or an API error: keep what we have
                 notes.append(f"baselines stopped after {done} channels: {str(e)[:120]}")
