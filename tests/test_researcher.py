@@ -286,6 +286,35 @@ def test_baseline_refresh_excludes_the_short_itself():
     assert not bl.stale("UC1", NOW, 3)
 
 
+def test_baseline_refresh_skips_a_channel_without_uploads_list():
+    """29 Nov: one channel's uploads playlist answered 404 and every refresh stopped there (after
+    19-20 channels), so the channels after it never got a baseline. A 404 is about that one
+    channel: cache it as 'no Shorts' and go on. The run's quota budget still stops the loop."""
+    from lib.baselines import Baselines
+    from lib.youtube import QuotaExceeded, YouTubeError
+    from agents.scout import parse_iso_duration
+
+    class YT(FakeYouTube):
+        def recent_uploads(self, channel_id, max_results=10):
+            if channel_id == "UCgone":
+                raise YouTubeError("playlistItems: 404 playlistNotFound: The playlist identified with "
+                                   "the request's <code>playlistId</code> parameter cannot be found.")
+            if channel_id == "UCbudget":
+                raise QuotaExceeded("run budget reached (404/600 units); skipping playlistItems")
+            return super().recent_uploads(channel_id, max_results)
+
+    vids = [short(f"{c}{i}", 1000, ch=c) for c in ("a", "b", "c") for i in range(3)]
+    yt = YT(videos=vids, uploads={f"UC{c}": [f"{c}{i}" for i in range(3)] for c in ("a", "b", "c")})
+    bl = Baselines(data={})
+    n, notes = bl.refresh(yt, ["UCa", "UCgone", "UCb", "UCbudget", "UCc"], NOW,
+                          S["researcher"]["baseline"], parse_iso_duration)
+    assert bl.median("UCa") == 1000 and bl.median("UCb") == 1000   # the 404 didn't stop the refresh
+    assert bl.data["UCgone"]["views"] == {} and not bl.stale("UCgone", NOW, 3)   # not asked every run
+    assert bl.median("UCgone") is None                             # its Shorts use the fallback
+    assert "UCc" not in bl.data and bl.stale("UCc", NOW, 3)        # the quota budget still stops it
+    assert n == 3 and len(notes) == 1 and notes[0].startswith("baselines stopped after 3 channels")
+
+
 def test_pick_deep_order_and_backfill():
     import json as _j
     from agents.researcher import pick_deep
