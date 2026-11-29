@@ -1006,6 +1006,7 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
 - 2026-11-29 (delete after posting, owner's rule): once a clip has a row in the Posted tab, the next
   Colab render run deletes its .mp4, .txt and _debug files (render_batch.cleanup_posted; Colab is the
   owner, so they go to Drive trash for 30 days; the Drive connector/service account can't trash them).
+  Clips never posted are deleted once their batch date is > 7 days old (delete_unposted_after_days).
   Clips listed in RERENDER are kept. Off: settings.render.delete_after_post = false.
 - 2026-11-29 (health check): all runs green since #57 (the 3 Researcher failures 28 Nov 09:12-09:27 UTC
   were the counter race it fixed). Google's Flash-Lite 500/day limit was used up by ~09:30 UTC 28 Nov

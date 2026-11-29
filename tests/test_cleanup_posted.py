@@ -19,3 +19,12 @@ def test_cleanup_posted_deletes_video_text_and_debug(tmp_path):
 def test_cleanup_nothing_posted(tmp_path):
     (tmp_path / "a").mkdir()
     assert cleanup_posted(tmp_path, []) == 0
+
+
+def test_unposted_older_than_7_days_deleted(tmp_path):
+    from datetime import date
+    for f in ["2026-11-20/a/2026-11-20-05.mp4", "2026-11-25/a/2026-11-25-05.mp4", "_debug/2026-11-20/2026-11-20-05.jpg"]:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("x")
+    assert cleanup_posted(tmp_path, [], unposted_days=7, today=date(2026, 11, 29)) == 2
+    assert (tmp_path / "2026-11-25/a/2026-11-25-05.mp4").exists()
