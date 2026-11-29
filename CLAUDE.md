@@ -1031,5 +1031,8 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   Devanagari glyph on its own (no shaping). Fix: script_font adds \fsp0 with the Hindi font (checked with
   a real render). Clip 04: Whisper said "ur" and wrote Urdu script (boxes, no font) -> Transcriber now
   transcribes again with language="hi" when it detects Urdu (HINDI_AS). Review notes: 01 and 04 are story
-  cutscenes (Rockstar rule: no isolated cutscenes) -> not posted; 10 has no GTA 6 on screen.
+  cutscenes (Rockstar rule: no isolated cutscenes) -> not posted; 10 has no GTA 6 on screen.  Also: Hindi captions were ~1/3 the size of English ones (Devanagari letters are short next to Anton
+  capitals) -> script_font(text, size) makes Hindi bold at 1.4x the line size (checked side by side).
+  Open: Whisper 'small' gets many Hindi words wrong ("pikhas" for pigs) -> owner to choose a bigger model
+  and/or Hinglish (Roman) captions.
 

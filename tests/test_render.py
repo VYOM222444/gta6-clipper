@@ -216,7 +216,8 @@ def test_cookies_and_bot_block(tmp_path, monkeypatch):
 
 
 def test_hindi_captions_use_the_devanagari_font():
-    assert render.script_font("क्या हुआ") == "{\\fnNoto Sans Devanagari\\fsp0}"
+    assert render.script_font("क्या हुआ") == "{\\fnNoto Sans Devanagari\\fsp0\\b1}"
+    assert render.script_font("क्या", 100) == "{\\fnNoto Sans Devanagari\\fsp0\\b1\\fs140}"
     assert render.script_font("WHAT HAPPENED") == ""
     chunks = [{"start": 0.0, "end": 1.0, "words": ["भाई", "देख"]}]
     lines = render.caption_events(chunks, {"captions": "phrase"}, {"size": 80, "uppercase": True}, "&H0", "&H1", 5)

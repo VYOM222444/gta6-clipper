@@ -167,12 +167,20 @@ def has_devanagari(text):
     return any("\u0900" <= ch <= "\u097f" for ch in text)
 
 
-def script_font(text):
+DEVANAGARI_SCALE = 1.4   # Hindi letters are ~60% the height of Anton capitals at the same size
+
+
+def script_font(text, size=None):
     """ASS font switch for Hindi (Devanagari) text: Anton/Poppins have no Hindi letters, so libass
-    drew empty boxes (28 Nov batch, clips 02 + 04). Latin text keeps the template font."""
-    # \fsp0: the templates' letter spacing (1) makes libass draw each Hindi letter on its own, so vowel
-    # signs fall off their letters (29 Nov batch, clips 01 02 05 08). Spacing 0 = proper Hindi.
-    return f"{{\\fn{DEVANAGARI_FONT}\\fsp0}}" if has_devanagari(text) else ""
+    drew empty boxes (28 Nov batch, clips 02 + 04). Latin text keeps the template font.
+    \\fsp0: the templates' letter spacing (1) makes libass draw each Hindi letter on its own, so vowel
+    signs fall off their letters (29 Nov batch, clips 01 02 05 08). Spacing 0 = proper Hindi.
+    size: the line's font size -> Hindi gets DEVANAGARI_SCALE x that, in bold (29 Nov: Hindi captions
+    were a third the size of English ones)."""
+    if not has_devanagari(text):
+        return ""
+    fs = f"\\fs{round(size * DEVANAGARI_SCALE)}" if size else ""
+    return f"{{\\fn{DEVANAGARI_FONT}\\fsp0\\b1{fs}}}"
 
 
 def caption_events(chunks, style, cap, hl, white, duration):
@@ -194,7 +202,7 @@ def caption_events(chunks, style, cap, hl, white, duration):
         text = " ".join(words)
         fs = fit_size(text, cap["size"])
         parts = [f"{{\\c{hl}}}{w}{{\\c{white}}}" if i == k else w for i, w in enumerate(words)]
-        lines.append((a, b, f"{{\\fs{fs}{POP}}}" + script_font(text) + " ".join(parts)))
+        lines.append((a, b, f"{{\\fs{fs}{POP}}}" + script_font(text, fs) + " ".join(parts)))
     return lines
 
 
