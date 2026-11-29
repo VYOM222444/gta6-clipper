@@ -519,6 +519,36 @@ def run_skill_test(skills, rows, cfg, transcriber, js_runtime, ecfg, style, limi
     return done
 
 
+def cleanup_posted(output_dir, posted_rows, keep=(), unposted_days=None, today=None):
+    """29 Nov (owner): once a clip is posted, delete its files from Drive: the video, its .txt post
+    text and its _debug preview + caption file. Posted = it has a row in the Posted tab (YouTube rows
+    are found automatically by log_posts discover). Runs in Colab, which is signed in as the owner, so
+    the files go to Drive's trash (kept 30 days there). `keep`: batch_ids being re-rendered now.
+    unposted_days: clips never posted are deleted too once their batch date is that many days old
+    (owner, 29 Nov: 7). -> number of files deleted. Never raises."""
+    posted = {str(r.get("batch_id", "")).strip() for r in posted_rows} - {""}
+    keep = set(keep)
+    root, n = Path(output_dir), 0
+    if not root.exists():
+        return 0
+    today = today or datetime.now(timezone.utc).date()
+
+    def old(bid):
+        try:
+            return unposted_days is not None and (today - datetime.strptime(bid[:10], "%Y-%m-%d").date()).days > unposted_days
+        except ValueError:
+            return False
+    for f in list(root.glob("*/*/*")) + list(root.glob("_debug/*/*")):
+        bid = f.name.split(".")[0]
+        if bid not in keep and (bid in posted or old(bid)) and f.is_file() and f.suffix in (".mp4", ".txt", ".jpg"):
+            try:
+                f.unlink()
+                n += 1
+            except OSError as e:
+                print(f"  note: could not delete {f.name} ({e})")
+    return n
+
+
 def main():
     settings = load_settings()
     cfg = dict(settings["render"])
@@ -555,6 +585,15 @@ def main():
     limit = int(os.environ.get("CLIPPER_MAX_CLIPS") or 0) or cfg["max_clips_per_run"]
     max_age = cfg.get("max_batch_age_days", 1)
     again = [s.strip() for s in os.environ.get("CLIPPER_RERENDER", "").split(",") if s.strip()]
+    if cfg.get("delete_after_post", True):
+        try:
+            n = cleanup_posted(cfg["output_dir"], sheets.read_records(ss.worksheet("Posted")), keep=again,
+                               unposted_days=cfg.get("delete_unposted_after_days", 7))
+            if n:
+                print(f"Deleted {n} file(s) of clips already posted or never posted after "
+                      f"{cfg.get('delete_unposted_after_days', 7)} days (Drive trash keeps them 30 days).")
+        except Exception as e:   # never block the render on this
+            print(f"note: clean-up of posted clips skipped ({str(e)[:100]})")
     todo = to_render(rows, limit, max_age, rerender=again)
     if again:
         missing = sorted(set(again) - {r.get("batch_id") for r in todo})
