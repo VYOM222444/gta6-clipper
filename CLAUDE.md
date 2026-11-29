@@ -1033,6 +1033,6 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   transcribes again with language="hi" when it detects Urdu (HINDI_AS). Review notes: 01 and 04 are story
   cutscenes (Rockstar rule: no isolated cutscenes) -> not posted; 10 has no GTA 6 on screen.  Also: Hindi captions were ~1/3 the size of English ones (Devanagari letters are short next to Anton
   capitals) -> script_font(text, size) makes Hindi bold at 1.4x the line size (checked side by side).
-  Open: Whisper 'small' gets many Hindi words wrong ("pikhas" for pigs) -> owner to choose a bigger model
-  and/or Hinglish (Roman) captions.
-
+  Owner decisions (29 Nov): Whisper 'small' -> 'large-v3' (small got many Hindi words wrong), and Hindi
+  speech gets Hinglish captions in Roman letters (settings.render.caption_script = "roman";
+  lib/hinglish.py: rule-based, drops the silent a: "pigs ko khila diya"). "devanagari" = old behaviour.

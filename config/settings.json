@@ -150,7 +150,8 @@
     "_ramp_note": "Owner's choice (2026-11-17): 5 clips per brand every day from Nov 18, no ramp. Add {\"YYYY-MM-DD\": n} entries here to change the number from a date on."
   },
   "render": {
-    "whisper_model": "small",
+    "whisper_model": "large-v3",
+    "caption_script": "roman",
     "output_dir": "/content/drive/MyDrive/GTA6 Clipper",
     "work_dir": "/content/work",
     "fonts_dir": "/content/fonts",
