@@ -1,0 +1,21 @@
+from agents.render_batch import cleanup_posted
+
+
+def test_cleanup_posted_deletes_video_text_and_debug(tmp_path):
+    files = ["2026-11-29/wasted_again/2026-11-29-01.mp4", "2026-11-29/wasted_again/2026-11-29-01.txt",
+             "_debug/2026-11-29/2026-11-29-01.jpg", "_debug/2026-11-29/2026-11-29-01.ass.txt",
+             "2026-11-29/neon_wanted/2026-11-29-02.mp4", "2026-11-29/neon_wanted/2026-11-29-03.mp4",
+             "cookies.txt"]
+    for f in files:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("x")
+    posted = [{"batch_id": "2026-11-29-01"}, {"batch_id": "2026-11-29-01"}, {"batch_id": "2026-11-29-03"}]
+    assert cleanup_posted(tmp_path, posted, keep=["2026-11-29-03"]) == 4
+    left = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file())
+    assert left == ["2026-11-29/neon_wanted/2026-11-29-02.mp4", "2026-11-29/neon_wanted/2026-11-29-03.mp4",
+                    "cookies.txt"]
+
+
+def test_cleanup_nothing_posted(tmp_path):
+    (tmp_path / "a").mkdir()
+    assert cleanup_posted(tmp_path, []) == 0

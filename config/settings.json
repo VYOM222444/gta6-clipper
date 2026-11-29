@@ -153,6 +153,7 @@
     "whisper_model": "small",
     "output_dir": "/content/drive/MyDrive/GTA6 Clipper",
     "work_dir": "/content/work",
+    "delete_after_post": true,
     "fonts_dir": "/content/fonts",
     "fonts": {
       "Anton": "https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf",

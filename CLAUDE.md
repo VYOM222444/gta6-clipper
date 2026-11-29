@@ -1003,6 +1003,10 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   switches captions / hook / label with Devanagari letters to it (checked with libass + the real fonts).
   New: notebook cell 5 `RERENDER = "id,id"` (env CLIPPER_RERENDER) renders those batch_ids again even if
   done or old (only them); the new mp4 replaces the old one in Drive. 261 tests.
+- 2026-11-29 (delete after posting, owner's rule): once a clip has a row in the Posted tab, the next
+  Colab render run deletes its .mp4, .txt and _debug files (render_batch.cleanup_posted; Colab is the
+  owner, so they go to Drive trash for 30 days; the Drive connector/service account can't trash them).
+  Clips listed in RERENDER are kept. Off: settings.render.delete_after_post = false.
 - 2026-11-29 (health check): all runs green since #57 (the 3 Researcher failures 28 Nov 09:12-09:27 UTC
   were the counter race it fixed). Google's Flash-Lite 500/day limit was used up by ~09:30 UTC 28 Nov
   (Research tab: 441 analyses 08:30-09:30 vs counter 267 = the pre-#57 lost counts), so later Researcher
