@@ -28,7 +28,7 @@ import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from lib import reframe
+from lib import hinglish, reframe
 from lib import style as clip_style
 from lib import edits, render, sheets
 from lib.config import load_rules, load_settings
@@ -154,6 +154,9 @@ def is_gpu_error(exc):
     return any(k in str(exc).lower() for k in GPU_ERRORS)
 
 
+HINDI_AS = ("ur",)   # Whisper languages that are really our Hindi streamers: transcribe again as Hindi
+
+
 class Transcriber:
     """Whisper word timestamps. Uses the GPU when it works; if the GPU is missing a library
     (Colab: "libcublas.so.12 is not found") it switches to the CPU once and carries on."""
@@ -181,7 +184,11 @@ class Transcriber:
 
     def _run(self, audio):
         segments, info = self.model.transcribe(audio, word_timestamps=True, vad_filter=True)
-        return words_from_segments(list(segments)), info.language   # list(): errors surface here
+        words, lang = words_from_segments(list(segments)), info.language   # list(): errors surface here
+        if lang in HINDI_AS:   # spoken Hindi heard as Urdu: Urdu script showed as boxes (29 Nov clip 04)
+            segments, _ = self.model.transcribe(audio, word_timestamps=True, vad_filter=True, language="hi")
+            words, lang = words_from_segments(list(segments)), "hi"
+        return words, lang
 
     def words(self, path):
         # Decode with ffmpeg ourselves: faster-whisper's own decoder (PyAV) breaks when Colab
@@ -361,6 +368,8 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
             plan["impacts"] = [t for t in plan["impacts"] if t < new_end - 0.3]
             plan["whooshes"] = [t for t in plan["whooshes"] if t < new_end - 0.3]
             plan["zooms"] = [z for z in plan["zooms"] if z < new_end - 0.5]
+    if words and lang == "hi" and cfg.get("caption_script", "roman") == "roman":   # 29 Nov: Hinglish captions
+        words = [{**w, "word": hinglish.text(w["word"])} for w in words]
     words = render.mask_words(words, load_rules().get("captions", {}).get("mask_words", []))
     tpl = render.load_template(row["brand"])
     if flags.get("oneword"):   # one big word at a time (reference study: 4 of 6 viral stream clips)

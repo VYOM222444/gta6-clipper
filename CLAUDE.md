@@ -1026,4 +1026,13 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   audio muted there (tag bleepN; bleep_volume 0.8 = speech level). (4) centrelock (new): fill layout only;
   if reframe.centre_share >= 0.9, static centre crop instead of following. (5) oneword (new): 1 word per
   caption, 1.25x size. Checked: 268 tests; a real render_one with all forced on (fake transcriber).
-
+- 2026-11-29 (29 Nov batch review, Hindi caption fix): Hindi captions had vowel signs split off their
+  letters (clips 01 02 05 08). Cause: the templates' letter spacing (Spacing 1) makes libass place each
+  Devanagari glyph on its own (no shaping). Fix: script_font adds \fsp0 with the Hindi font (checked with
+  a real render). Clip 04: Whisper said "ur" and wrote Urdu script (boxes, no font) -> Transcriber now
+  transcribes again with language="hi" when it detects Urdu (HINDI_AS). Review notes: 01 and 04 are story
+  cutscenes (Rockstar rule: no isolated cutscenes) -> not posted; 10 has no GTA 6 on screen.  Also: Hindi captions were ~1/3 the size of English ones (Devanagari letters are short next to Anton
+  capitals) -> script_font(text, size) makes Hindi bold at 1.4x the line size (checked side by side).
+  Owner decisions (29 Nov): Whisper 'small' -> 'large-v3' (small got many Hindi words wrong), and Hindi
+  speech gets Hinglish captions in Roman letters (settings.render.caption_script = "roman";
+  lib/hinglish.py: rule-based, drops the silent a: "pigs ko khila diya"). "devanagari" = old behaviour.
