@@ -53,6 +53,18 @@ SCHEMA = {
             "hook_idea": {"type": "STRING"},
             "trick_fit": {"type": "INTEGER"},
             "fit_note": {"type": "STRING"},
+            # Kallaway checklist (29 Nov), 1-10 each
+            "subject_fast": {"type": "INTEGER"},
+            "surprise": {"type": "INTEGER"},
+            "payoff_fast": {"type": "INTEGER"},
+            "works_muted": {"type": "INTEGER"},
+            "emotion": {"type": "INTEGER"},
+            "clean_end": {"type": "INTEGER"},
+            # warnings only (owner: nothing is rejected for these), shown in the sheet
+            "is_cutscene": {"type": "BOOLEAN"},
+            "gta_on_screen": {"type": "BOOLEAN"},
+            "gore_or_sexual": {"type": "BOOLEAN"},
+            "spoiler": {"type": "BOOLEAN"},
         },
         "required": ["segment", "start", "end", "what_happens", "content_type",
                      "quality", "standalone", "has_promo"],
@@ -153,6 +165,16 @@ Return up to 5 of the best clip-worthy moments, best first. A good moment:
 `style_tags`: 1-4 short tags like "police chase", "funny fail", "streamer scream", "car crash".
 `hook_idea`: on-screen hook text, max {hook['max_words']} words, works with sound off.
 `what_happens`: one plain sentence.
+Score each moment 1-10 on what a Short must contain (Kallaway's checklist; be strict):
+- `subject_fast`: in the first 1-2 s you instantly see who or what it is about (a streamer's face, the car, the NPC); no slow build-up
+- `surprise`: contrast between what you expect and what happens; something unexpected
+- `payoff_fast`: the thing the start promises actually happens, within the first 5-10 s
+- `works_muted`: the story is clear with the sound off (visible action, or clear speech we can caption)
+- `emotion`: strong laugh, shock, rage or awe; the kind of clip people send to a friend
+- `clean_end`: the moment ends right after the payoff, nothing from the next scene inside the clip
+Flags (true/false): `is_cutscene` (a scripted story cutscene, not the player playing), `gta_on_screen`
+(GTA 6 footage is on screen for most of the clip), `gore_or_sexual` (gore, or a sexualised focus on a body),
+`spoiler` (reveals story events or the ending).
 If nothing is worth clipping, return an empty list."""
 
 
@@ -224,6 +246,24 @@ def _fit(x):
         return ""
 
 
+KALLAWAY = ("subject_fast", "surprise", "payoff_fast", "works_muted", "emotion", "clean_end")
+
+
+def kallaway_score(m):
+    """Average of the Kallaway checklist scores (1-10), or "" if Gemini gave none."""
+    xs = [max(1, min(10, int(_f(m.get(k))))) for k in KALLAWAY if m.get(k) not in (None, "")]
+    return round(sum(xs) / len(xs), 1) if xs else ""
+
+
+def warnings(m):
+    """Rockstar / brand-safety warnings for the sheet. The owner decided (29 Nov) these never reject."""
+    w = [name for key, name in (("is_cutscene", "cutscene"), ("gore_or_sexual", "gore/sexual"),
+                                ("spoiler", "spoiler")) if m.get(key) is True]
+    if m.get("gta_on_screen") is False:
+        w.append("no GTA on screen")
+    return ", ".join(w)
+
+
 def moments_from_answer(answer, job, used, block_ids, rules, now):
     c, windows, cfg = job["candidate"], job["windows"], rules["watcher"]
     vid = str(c["video_id"])
@@ -254,6 +294,7 @@ def moments_from_answer(answer, job, used, block_ids, rules, now):
             "url": f"https://youtu.be/{vid}?t={start}", "watched_at": ts,
             "trick_fit": _fit(m.get("trick_fit")) if rules.get("viral_tricks") else "",
             "fit_note": (m.get("fit_note") or "")[:200] if rules.get("viral_tricks") else "",
+            "kallaway": kallaway_score(m), "warnings": warnings(m),
         })
     return rows
 

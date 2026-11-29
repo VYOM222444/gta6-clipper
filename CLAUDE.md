@@ -993,6 +993,12 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   (`experiments.deadair` = 0.0): test with cell 5 TEST_SKILLS = "deadair". Checked on real speech (24 s
   -> 20.1 s, 10 gaps cut) with ffmpeg; Whisper model can't download in the chat sandbox, so the words were
   stand-ins. 258 tests.
+- 2026-11-29 (Kallaway moment checklist, owner's choice): the Watcher's same Gemini call now scores each
+  moment 1-10 on subject_fast, surprise, payoff_fast, works_muted, emotion, clean_end -> Moments.kallaway
+  (average); the Decider adds kallaway_weight 0.3 x (score - 5), so weak moments rank lower, never
+  rejected. Gemini also flags is_cutscene / gta_on_screen / gore_or_sexual / spoiler -> Moments.warnings.
+  Owner (29 Nov): these flags NEVER reject ("I'll post anything that works"); warned once that cutscenes
+  draw Rockstar claims. The leak filter stays.
 - 2026-11-29 (28 Nov batch review, 2 fixes + re-render): owner rendered the 28 Nov batch with USE_SKILLS
   deadair,memesfx and sent all 10 clips. 6 fine (05 06 07 08 10, 01 = owner's call: near-nude character).
   Broken: (1) 03 / 04 / 09 were 4-5 s: the LOOP ending (not the new skills) ends ~2 s after the payoff, and
