@@ -1,3 +1,5 @@
+import http.client
+import io
 import json
 from datetime import datetime, timezone
 
@@ -230,3 +232,75 @@ def test_daily_quota_429_stops_that_model_for_the_rest_of_the_run(tmp_path):
     assert [u.split("/")[-1] for u in calls] == ["lite:generateContent", "flash:generateContent",
                                                  "flash:generateContent"]
     assert g2.remaining("lite") == 0 and g2.remaining() == 2
+
+
+class _Resp(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+@pytest.mark.parametrize("exc", [
+    http.client.RemoteDisconnected("Remote end closed connection without response"),
+    ConnectionResetError(104, "Connection reset by peer"),
+    http.client.IncompleteRead(b"{"),
+])
+def test_dropped_connection_is_transient(monkeypatch, exc):
+    # 29 Nov 14:52 UTC: Google closed the connection mid-answer and the raw RemoteDisconnected
+    # (urllib doesn't wrap errors raised while reading the answer) crashed the whole Watcher run
+    def drop(*a, **k):
+        raise exc
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", drop)
+    with pytest.raises(gemini.Transient, match="connection dropped"):
+        gemini._http_post("https://example.invalid/x", {}, "k")
+
+
+def test_network_error_is_transient_not_a_video_failure(monkeypatch):
+    import urllib.error
+
+    def refuse(*a, **k):
+        raise urllib.error.URLError("[Errno -3] Temporary failure in name resolution")
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", refuse)
+    with pytest.raises(gemini.Transient, match="network error"):
+        gemini._http_post("https://example.invalid/x", {}, "k")
+
+
+def test_dropped_connection_falls_back_to_the_next_model(tmp_path, monkeypatch):
+    seen = []
+
+    def urlopen(req, timeout=None):
+        seen.append(req.full_url.rsplit("/", 1)[-1])
+        if "/flash:" in req.full_url:
+            raise http.client.RemoteDisconnected("Remote end closed connection without response")
+        return _Resp(json.dumps(ok_answer({"ok": 5})).encode())
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", urlopen)
+    g = gemini.Gemini(["flash", "lite"], 5, "watcher", api_key="K", usage=usage(tmp_path))
+    assert g.generate_json([], "p", {}) == ({"ok": 5}, "lite")
+    assert seen == ["flash:generateContent", "lite:generateContent"]
+    assert g.usage.used("watcher") == 2      # the dropped call may still count at Google: kept
+
+
+def test_google_daily_429_is_logged_once_per_model(tmp_path, capsys):
+    text = ("Gemini quota exhausted: 429 RESOURCE_EXHAUSTED: You exceeded your current quota, please "
+            "check your plan and billing details. For more information on this error, head to: "
+            "https://aistudio.google.com/docs/rate-limits.\n* Quota exceeded for metric: "
+            "generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: "
+            "flash, description: Generate content requests per day limit exceeded on Free Tier.")
+
+    def post(url, body, key):
+        if "/flash:" in url:
+            raise gemini.BudgetReached(text)
+        return ok_answer({"ok": 6})
+    g = gemini.Gemini(["flash", "lite"], 15, "watcher", api_key="K", usage=usage(tmp_path), http_post=post)
+    assert g.generate_json([], "p", {})[1] == "lite"
+    assert g.generate_json([], "p", {})[1] == "lite"
+    out = capsys.readouterr().out
+    assert out.count("Google answered 429") == 1
+    assert "limit: 20, model: flash, description: Generate content requests per day" in out
+    assert "billing" not in out
+
+
+def test_quota_detail_without_metric_keeps_the_text():
+    assert gemini.quota_detail("429 RESOURCE_EXHAUSTED:  too   many") == "429 RESOURCE_EXHAUSTED: too many"

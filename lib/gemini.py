@@ -13,10 +13,13 @@
   A daily 429 stops the run (BudgetReached).
 - A 403 means Gemini may not open that video (private, members-only, or a live stream whose
   recording YouTube hasn't published yet): NotAccessible, the same for every model.
+- Network trouble (connection refused or dropped mid-answer, no answer in time) is Transient:
+  the request moves to the next model / is retried later; it never crashes the run.
 - Requests are paced to `requests_per_minute` (free tier: 5/min for Flash), shared by all
   parallel threads.
 - The API key is never printed.
 """
+import http.client
 import json
 import os
 import re
@@ -127,14 +130,26 @@ def _http_post(url, body, api_key, timeout=420):
             raise Unavailable(msg) from None
         raise GeminiError(msg) from None
     except urllib.error.URLError as e:
-        raise GeminiError(f"network error: {e.reason}") from None
+        raise Transient(f"network error: {e.reason}") from None
     except (TimeoutError, socket.timeout):
         raise Transient(f"no answer within {timeout}s (video too long or Gemini busy)") from None
+    except (OSError, http.client.HTTPException) as e:
+        # Google dropped the connection while answering (29 Nov: RemoteDisconnected crashed a
+        # Watcher run). urllib only wraps errors raised while SENDING, not while reading the answer.
+        raise Transient(f"connection dropped ({type(e).__name__}) while Gemini was answering") from None
 
 
 def is_per_minute(msg):
     m = msg.lower()
     return "per minute" in m or "perminute" in m or "per_minute" in m
+
+
+def quota_detail(msg, limit=220):
+    """The informative part of Google's 429 text ("limit: 20, model: ..., description: ... per day
+    ..."), without the boilerplate about billing that comes first."""
+    m = re.search(r"Quota exceeded for metric:\s*(.*)", msg, re.S)
+    text = m.group(1) if m else msg
+    return " ".join(text.split())[:limit]
 
 
 def retry_seconds(msg, default=30.0):
@@ -280,9 +295,13 @@ class Gemini:
             except ModelNotFound:
                 self._refund(model)
                 raise
-            except BudgetReached:  # Google's daily limit: stop sending this model requests this run
+            except BudgetReached as e:  # Google's daily limit: stop sending this model requests this run
                 with self._lock:
+                    first = model not in self._exhausted
                     self._exhausted.add(model)
+                if first:  # in the log, so a health check can see Google's own limit and wording
+                    print(f"note: {model}: Google answered 429 ({quota_detail(str(e))}); "
+                          "no more requests to it this run", flush=True)
                 raise
 
     def _pace(self):
