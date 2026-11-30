@@ -1052,3 +1052,17 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   Owner decisions (29 Nov): Whisper 'small' -> 'large-v3' (small got many Hindi words wrong), and Hindi
   speech gets Hinglish captions in Roman letters (settings.render.caption_script = "roman";
   lib/hinglish.py: rule-based, drops the silent a: "pigs ko khila diya"). "devanagari" = old behaviour.
+- 2026-11-30 (health check): everything ran (chain 4/4 every 6 h + 6 live-mode Signals -> Watcher ->
+  Gatekeeper chains, Decider 29 Nov = 22 clips, Researcher 350/350 analyses by the deep chain 18:21-18:56
+  UTC, Tests green) except ONE Watcher run (29 Nov 14:47 UTC): Google closed the connection while
+  answering (`http.client.RemoteDisconnected`). urllib wraps errors only while SENDING a request, so the
+  raw exception escaped the thread pool and crashed the run (that video was watched fine at 15:32; in a
+  full run of 8 calls a crash loses every answer, the same in a Researcher deep run of 60).
+  `lib/gemini._http_post`: a dropped connection (OSError / http.client.HTTPException while reading) and
+  URLError are now `Transient` (next model, one retry, video -> watch_retry; Researcher leaves the Short
+  for a later run instead of saving an error). Google's daily 429 is now printed once per model per run
+  with its limit + description (`quota_detail`): at 07:06 UTC 30 Nov Google refused Flash for the day with
+  our counter at 10/15 and nothing in the log said why (Flash-Lite took over). Not fixed: lib/youtube.py
+  has the same gap (raw RemoteDisconnected would crash Scout/Tracker), never seen yet. GitHub's fresh-tier
+  cron (11:23 UTC) ran 8 h late, after the Decider. Playbook `alerts.new_trick`: emoji / sticker pop-ups
+  (#2 viral for stream clips, winners 52% vs 35%) since 29 Nov. 286 tests.

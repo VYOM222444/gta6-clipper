@@ -213,3 +213,41 @@ def test_viral_tricks_in_prompt_and_trick_fit_saved():
     assert rows[1]["trick_fit"] == ""          # Gemini didn't rate it
     plain = watcher.moments_from_answer({"moments": [gm(trick_fit=9)]}, job, set(), set(), RULES, NOW)
     assert plain[0]["trick_fit"] == ""          # no viral tricks known -> nothing saved
+
+
+def test_dropped_connection_does_not_crash_the_run(tmp_path, monkeypatch):
+    # 29 Nov 14:52 UTC: Google closed the connection while answering one video; the raw
+    # http.client.RemoteDisconnected escaped the thread pool and crashed the whole run, so the
+    # other videos' answers in that run were lost too. Now: that video is "busy" (retried next
+    # run) and every other answer is kept.
+    import copy
+    import http.client
+    import io
+    import json
+    from lib import gemini
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(req, timeout=None):
+        uri = json.loads(req.data)["contents"][0]["parts"][0]["fileData"]["fileUri"]
+        if uri.endswith("=a"):
+            raise http.client.RemoteDisconnected("Remote end closed connection without response")
+        answer = {"candidates": [{"content": {"parts": [{"text": json.dumps({"moments": [gm()]})}]}}]}
+        return Resp(json.dumps(answer).encode())
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", urlopen)
+    gem = gemini.Gemini(["flash", "lite"], 10, "watcher", api_key="K",
+                        usage=gemini.Usage(tmp_path / "u.json", now=NOW), sleep=lambda s: None)
+    rules = copy.deepcopy(RULES)
+    rules["watcher"]["parallel_calls"] = 2      # both videos in one wave, like the crashed run
+    jobs = watcher.pick_jobs([cand("a", score="9"), cand("c", score="7")],
+                             [sig("a", 100, 160, 5), sig("c", 300, 360, 5)], rules)
+    rows, wsig, wvid, notes = watcher.run(gem, jobs, set(), set(), rules, 8, NOW)
+    assert wvid == {"a": "watch_retry", "c": "watched"}
+    assert wsig == {"c-300": "watched"}           # a's windows stay pending for the next run
+    assert [r["video_id"] for r in rows] == ["c"]
+    assert any("a: connection dropped" in n and "retry next run" in n for n in notes)
