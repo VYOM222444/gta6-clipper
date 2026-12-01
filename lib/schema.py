@@ -69,4 +69,11 @@ TABS = {
         "fresh_label", "views_per_hour", "fresh_at",
         "channel_median_views", "breakout", "baseline_source",
     ],
+    # Style Learner (agents/style_learner.py, Colab): how each top Short is edited, measured from
+    # frames + sound. source = top (Researcher/Scout Short) or ours (our rendered clip).
+    "Styles": [
+        "video_id", "source", "url", "title", "channel_title", "views", "format",
+        "duration_s", "cuts", "cuts_per_10s", "first_cut_s", "cut_times", "zooms", "zoom_times",
+        "shakes", "freezes", "sound_hits", "hit_times", "loud_share", "grids", "studied_at", "status",
+    ],
 }

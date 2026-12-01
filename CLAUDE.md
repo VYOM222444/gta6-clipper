@@ -230,6 +230,8 @@ tools/apps_script_trigger.gs        # Google Apps Script: reliable 6-hourly / da
 agents/post_social.py       # rendered Batch rows -> Instagram Reel + Facebook Page Reel after veto window [IG]
 lib/experiments.py          # our posts with vs without each skill -> Playbook experiments.*  [X]
 LiveChat tab                # live chat reactions per 10 s, written by Apps Script pollLive  [Live]
+lib/styles.py               # Style Learner measurements: cuts, zoom, shake, freeze, sound hits, frame grids [SL]
+agents/style_learner.py     # Colab: top Shorts not yet studied -> Styles tab + Drive _styles/<date>/ grids [SL]
 tests/                              # pytest; tests/fakes.py = in-memory sheet fakes      [S1]
 ```
 
@@ -1083,3 +1085,21 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   30 Nov ("100% of winners" = 3 of 24 stream-clip winners: `_mode` ignores split_screen_facecam (19) and
   other (2)); renders without a facecam will use the blurred background. Alert: emoji / sticker pop-ups
   (#4 viral for stream clips). 288 tests.
+- 2026-12-01 (Style Learner, piece 1 of 8): owner wants the system to study the top GTA 6 Shorts the way Claude
+  does in chat (frames + measurements + sound) every batch, then compare with our skills (plan: Project doc
+  claude/style-learner-plan-2026-12-01.md; later pieces: song detector, hook library, energy curve + ending,
+  Whisper + Gemini style card + theirs-vs-ours gap list, comment miner, retention reader, wiring). Owner's
+  answers: source = Research tab (Researcher + Scout Shorts), top 100 by views, only NEW ones each run, group by
+  format, more views = more weight, download -> study -> delete, grids kept; YouTube blocks downloads on GitHub,
+  so the measuring runs in Colab (render notebook cell 7, `STYLES = 5` for the first test, env CLIPPER_STYLES).
+  `lib/styles.py` + `agents/style_learner.py` + new tab `Styles`: 720p download, 96 px grey frames at 30 fps ->
+  cuts (frame jump >= 15 and 3x the motion around it, not the start of fast motion; on a real stream Short it
+  found 11 of 13 hand-checked cuts + real cuts/glitch flashes the old list missed), freezes (no change >= 0.4 s),
+  shakes (>= 3 direction flips in 0.4 s, phase correlation), zooms (frame vs centre-zoomed frame 1.5-15%, every
+  0.2 s), sound hits (>= 9 dB jump vs the half second before, in the loud half; speech onsets count too until
+  piece 5 separates them with Whisper words), loud share; grids: 2 fps overview 8x4, hook 0-2 s and payoff
+  (loudest 0.5 s) at 10 fps -> Drive `_styles/<date>/<id>_all1.jpg/_hook.jpg/_payoff.jpg`. A failed download is
+  saved as download_failed and retried next run; YouTube's bot check stops the run. Settings `style_learner`.
+  Checked with ffmpeg on synthetic clips (cut, freeze, shake, zoom, beep found at the right times) and 2 real
+  reference Shorts (~90 s per 57 s Short on this sandbox's CPU, mostly decoding). 298 tests.
+

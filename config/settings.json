@@ -398,5 +398,10 @@
     "max_age_hours": 48,
     "max_per_brand_per_run": 2,
     "graph_version": "v25.0"
+  },
+  "style_learner": {
+    "_note": "Style Learner (agents/style_learner.py, Colab render notebook): top `top_n` Shorts by views from the Research tab, only ones not yet in the Styles tab, at most `per_run` per run; downloaded (<= 720p), measured, frame grids kept in Drive _styles/<date>/, video deleted.",
+    "top_n": 100,
+    "per_run": 30
   }
 }
