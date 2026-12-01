@@ -3,13 +3,17 @@
 Piece 1 of the Style Learner (owner, 1 Dec): every batch, the top Shorts by views that the
 Researcher + Scout found (Research tab; Scout's Shorts are in it via the fresh tier) and that are
 not in the Styles tab yet are downloaded (<= 720p), measured (lib/styles.measure: cuts, zoom,
-shake, freeze, sudden sound hits, loud share) and their frame grids saved to Drive
-`GTA6 Clipper/_styles/<date>/`; the video is deleted right after. Later pieces add the song, hook
-text, energy curve, ending, speech, Gemini style card, theirs-vs-ours gap list and comments.
+shake, freeze, sudden sound hits, loud share, energy per second, ending type) + its song read
+from YouTube's data (yt-dlp info), and their frame grids saved to Drive
+`GTA6 Clipper/_styles/<date>/`; the video is deleted right after. Each run also refreshes the Sounds tab (songs
+the studied Shorts use; the Renderer names one per clip) and the Hooks tab (hook texts of the top
+Shorts from the Researcher's tags). Later pieces add speech, the Gemini style card, the
+theirs-vs-ours gap list and comments.
 Never fails the render run: any problem is printed and that Short skipped.
 
     python -m agents.style_learner     (env CLIPPER_STYLES = how many, default settings per_run; 0 = skip)
 """
+import json
 import os
 import subprocess
 import sys
@@ -27,7 +31,8 @@ FORMAT = "bv*[height<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720]+ba/b[height<=72
 
 
 def download(url, path, js=None):
-    cmd = [sys.executable, "-m", "yt_dlp", "-f", FORMAT, "--merge-output-format", "mp4",
+    """Video + its info (<id>.info.json next to it: song, description). '' when it worked."""
+    cmd = [sys.executable, "-m", "yt_dlp", "-f", FORMAT, "--merge-output-format", "mp4", "--write-info-json",
            "--no-playlist", "--no-warnings", "--no-progress", "-o", str(path)]
     if js:
         cmd += ["--js-runtimes", js]
@@ -49,12 +54,40 @@ def study(r, folder, js=None, now=None):
         if err:
             row["status"] = "download_failed: " + err[:100]
             return row, err
+        info_path = Path(tmp) / f"{vid}.info.json"
+        try:
+            info = json.loads(info_path.read_text(encoding="utf-8")) if info_path.exists() else {}
+        except ValueError:
+            info = {}
+        row["song"], row["song_artist"] = styles.song_from_info(info)
         try:
             row.update(styles.measure(path, folder, vid))
             row["status"] = "studied"
         except Exception as e:  # one bad file never stops the run
             row["status"] = "measure_failed: " + str(e)[:100]
     return row, ""
+
+
+def update_library(ss, research, now=None):
+    """Sounds tab (songs the studied Shorts use) + Hooks tab (top Shorts' hook text). Never fails."""
+    now = now or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        sheets.ensure_tab(ss, "Sounds", TABS["Sounds"])
+        sounds = styles.sounds_from_styles(sheets.read_records(ss.worksheet(TAB)), now)
+        if sounds:
+            sheets.upsert_rows(ss.worksheet("Sounds"), TABS["Sounds"], "key", sounds, preserve=("source",))
+        top = ", ".join(f"{s['song']} ({s['uses']}x)" for s in sounds[:5]) or "none found yet"
+        print(f"Sounds: {len(sounds)} songs from the top Shorts. Top: {top}")
+    except Exception as e:
+        print(f"Sounds tab skipped ({str(e)[:120]}).")
+    try:
+        sheets.ensure_tab(ss, "Hooks", TABS["Hooks"])
+        hooks = styles.hooks_from_research(research, now)
+        if hooks:
+            sheets.upsert_rows(ss.worksheet("Hooks"), TABS["Hooks"], "video_id", hooks)
+        print(f"Hooks: {len(hooks)} hook texts of the top Shorts.")
+    except Exception as e:
+        print(f"Hooks tab skipped ({str(e)[:120]}).")
 
 
 def main():
@@ -78,6 +111,7 @@ def main():
     picks = styles.pick_new(research, done, cfg.get("top_n", 100), n)
     if not picks:
         print("Style Learner: no new top Shorts to study.")
+        update_library(ss, research)
         return 0
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     folder = Path(out_root) / "_styles" / day
@@ -88,8 +122,10 @@ def main():
         rows.append(row)
         if row.get("status") == "studied":
             ok += 1
+            song = f", song: {row['song']}" if row.get("song") else ""
             print(f"  {i:02d} {row['video_id']}: {row['duration_s']} s, {row['cuts_per_10s']} cuts/10s, "
-                  f"zooms {row['zooms']}, shakes {row['shakes']}, freezes {row['freezes']}, sound hits {row['sound_hits']}")
+                  f"zooms {row['zooms']}, shakes {row['shakes']}, freezes {row['freezes']}, sound hits {row['sound_hits']}, "
+                  f"energy {row.get('energy_shape')}, ending {row.get('ending')}{song}")
         else:
             print(f"  {i:02d} {row['video_id']}: {row['status']}")
         if err and is_bot_block(err):
@@ -99,6 +135,7 @@ def main():
         sheets.upsert_rows(ws, TABS[TAB], "video_id", rows)
     except Exception as e:
         print(f"Style Learner: could not write the Styles tab ({str(e)[:120]}).")
+    update_library(ss, research)
     print(f"Style Learner: studied {ok}/{len(picks)} new top Shorts -> Styles tab, grids in {folder}")
     return 0
 

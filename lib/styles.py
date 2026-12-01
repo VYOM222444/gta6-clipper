@@ -17,6 +17,7 @@ Owner (1 Dec): study the top Shorts found by the Researcher + Scout every batch,
 group by format, more views = more weight; download -> study -> delete the video, keep the grids.
 """
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -266,6 +267,163 @@ def summary(duration, cuts, freezes, shakes, zooms, hits, share):
     }
 
 
+# --- piece 4: energy curve + ending ---------------------------------------------------------------
+
+def energy_curve(diffs, fps, rms, cuts, duration, frame=FRAME):
+    """Energy per second, 0-9: motion (absolute: mean frame change / 12, capped) 40%, loudness
+    (within this Short: 0 = its quietest 10%, 1 = its loudest 10%) 40%, cuts in that second 20%."""
+    n = max(1, int(np.ceil(duration)))
+    out = []
+    if len(rms):
+        db = 20 * np.log10(rms + 1e-6)
+        lo, hi = np.percentile(db, 10), np.percentile(db, 90)
+    for sec in range(n):
+        m = diffs[int(sec * fps):int((sec + 1) * fps)]
+        motion = min(1.0, float(np.median(m)) / 12) if len(m) else 0.0
+        loud = 0.0
+        if len(rms) and hi > lo:
+            a = db[int(sec / frame):int((sec + 1) / frame)]
+            loud = float(np.clip((a.mean() - lo) / (hi - lo), 0, 1)) if len(a) else 0.0
+        c = min(3, sum(1 for t in cuts if sec <= t < sec + 1)) / 3
+        out.append(int(round(9 * (0.4 * motion + 0.4 * loud + 0.2 * c))))
+    return out
+
+
+def energy_info(curve):
+    """-> energy (digits per second), peak second, shape, hook energy (first 2 s)."""
+    if not curve:
+        return {"energy": "", "energy_peak_s": "", "energy_shape": "", "hook_energy": ""}
+    third = max(1, len(curve) // 3)
+    first, last = np.mean(curve[:third]), np.mean(curve[-third:])
+    shape = "front_loaded" if first > 1.2 * last + 0.3 else "build_up" if last > 1.2 * first + 0.3 else "flat"
+    return {"energy": "".join(str(x) for x in curve), "energy_peak_s": int(np.argmax(curve)),
+            "energy_shape": shape, "hook_energy": round(float(np.mean(curve[:2])), 1)}
+
+
+def ending_type(frames, fps, diffs, rms, duration, payoff, frame=FRAME):
+    """How the Short ends:
+      loop          the last frame looks like one of the first 0.5 s (replay has no jump)
+      fade_out      picture or sound fades away in the last 0.5 s
+      cut_on_payoff ends <= 1.5 s after the payoff (loudest moment)
+      still_end     the last 0.5 s is a held / frozen frame
+      runs_on       keeps going > 1.5 s after the payoff
+    -> (type, seconds after the payoff)"""
+    after = round(duration - payoff, 1) if payoff is not None else ""
+    if len(frames) >= 4:
+        head = frames[:max(1, int(0.5 * fps))]
+        if min(float(np.abs(f - frames[-1]).mean()) for f in head) < 6:
+            return "loop", after
+        bright = frames.mean(axis=(1, 2))
+        if bright[-1] < 0.4 * max(1.0, float(np.median(bright))):
+            return "fade_out", after
+    if len(rms) > int(2 / frame):
+        db = 20 * np.log10(rms + 1e-6)
+        if db[-int(0.5 / frame):].mean() < float(np.median(db)) - 15:
+            return "fade_out", after
+    if after != "" and after <= 1.5:
+        return "cut_on_payoff", after
+    if len(diffs) >= int(0.5 * fps) and float(np.mean(diffs[-int(0.5 * fps):])) < 0.6:
+        return "still_end", after
+    return "runs_on", after
+
+
+# --- piece 2: song --------------------------------------------------------------------------------
+
+SONG_LINE = re.compile(r"(?im)^\s*(?:[♪♫🎵🎶]+\s*(?:(?:song|music|track|audio|sound)\s*[:\-–—]\s*)?|(?:song|music|track|audio|sound)\s*[:\-–—]\s*)(.+)$")
+
+
+def song_from_info(info):
+    """(song, artist) from yt-dlp's video info: YouTube's own music data (track / artists) first,
+    else a 'Song: ...' / '♪ ...' line in the description. ('', '') if none."""
+    info = info or {}
+    track = (info.get("track") or "").strip()
+    artist = info.get("artists") or info.get("artist") or info.get("creator") or ""
+    if isinstance(artist, list):
+        artist = ", ".join(a for a in artist if a)
+    if track:
+        return track[:80], str(artist).strip()[:60]
+    m = SONG_LINE.search(info.get("description") or "")
+    if m:
+        text = re.sub(r"https?://\S+|#\S+", "", m.group(1)).strip(" -–—|")
+        if 2 <= len(text) <= 100:
+            for sep in (" - ", " – ", " — ", " by "):
+                if sep in text:
+                    a, b = text.split(sep, 1)
+                    return a.strip()[:80], b.strip()[:60]
+            return text[:80], ""
+    return "", ""
+
+
+def song_key(song, artist):
+    return re.sub(r"[^a-z0-9]+", " ", f"{song} {artist}".lower()).strip()
+
+
+def sounds_from_styles(style_rows, now):
+    """Songs used by the studied top Shorts -> Sounds tab records, best first.
+    score = number of Shorts x log10(their total views)."""
+    agg = {}
+    for r in style_rows:
+        song = str(r.get("song") or "").strip()
+        if not song:
+            continue
+        k = song_key(song, r.get("song_artist", ""))
+        a = agg.setdefault(k, {"key": k, "song": song, "artist": r.get("song_artist", ""), "uses": 0,
+                               "total_views": 0, "example_url": r.get("url", ""), "_best": -1})
+        v = _views(r)
+        a["uses"] += 1
+        a["total_views"] += v
+        if v > a["_best"]:
+            a["_best"], a["example_url"] = v, r.get("url", "")
+    out = []
+    for a in agg.values():
+        a.pop("_best")
+        a["score"] = round(a["uses"] * np.log10(1 + a["total_views"]), 1)
+        a["source"], a["updated_at"] = "auto", now
+        out.append(a)
+    return sorted(out, key=lambda a: -a["score"])
+
+
+def music_pick(sound_rows, clip_id, top=5):
+    """A song for one clip from the Sounds tab: the owner's own picks and the top `top` auto songs,
+    spread over clips (same clip -> same song). '' when the tab is empty."""
+    def score(r):
+        try:
+            return float(r.get("score") or 0)
+        except ValueError:
+            return 0.0
+    rows = [r for r in sound_rows if str(r.get("song") or "").strip()]
+    owner = [r for r in rows if r.get("source") == "owner"]
+    auto = sorted([r for r in rows if r.get("source") != "owner"], key=score, reverse=True)[:top]
+    pool = owner + auto
+    if not pool:
+        return ""
+    import hashlib
+    r = pool[int(hashlib.sha1(str(clip_id).encode()).hexdigest(), 16) % len(pool)]
+    artist = str(r.get("artist") or "").strip()
+    return f"{r['song']}" + (f" - {artist}" if artist else "")
+
+
+# --- piece 3: hook library ------------------------------------------------------------------------
+
+def hooks_from_research(research_rows, now, top_n=100):
+    """The hook text on screen of the top Shorts (Researcher's Gemini tags) -> Hooks tab, by views."""
+    best = {}
+    for r in research_rows:
+        try:
+            f = json.loads(r.get("features") or "{}") or {}
+        except (ValueError, TypeError):
+            continue
+        text = str(f.get("hook_text_on_screen") or "").strip()
+        vid = str(r.get("video_id") or "")
+        if not text or not vid or text.lower() in ("none", "n/a"):
+            continue
+        if _views(r) > _views(best.get(vid, {})):
+            best[vid] = {"video_id": vid, "hook_text": text[:120], "hook_kind": f.get("hook_text_kind", ""),
+                         "format": f.get("format", ""), "views": _views(r), "breakout": r.get("breakout", ""),
+                         "title": r.get("title", ""), "url": r.get("url", ""), "updated_at": now}
+    return sorted(best.values(), key=lambda h: -h["views"])[:top_n]
+
+
 # --- ffmpeg (Colab) ------------------------------------------------------------------------------
 
 def probe(path):
@@ -326,6 +484,10 @@ def measure(path, grid_dir=None, vid="clip"):
     rms = loudness(read_audio(path)) if has_audio else np.zeros(0)
     out = summary(duration, cuts, freezes, shakes, zooms, sound_hits(rms), loud_share(rms))
     out["cut_times"] = " ".join(str(t) for t in cuts[:20])
+    payoff = payoff_time(rms)
+    out["payoff_s"] = payoff if payoff is not None else ""
+    out.update(energy_info(energy_curve(diffs, fps, rms, cuts, duration)))
+    out["ending"], out["end_after_payoff_s"] = ending_type(frames, fps, diffs, rms, duration, payoff)
     if grid_dir:
-        out["grids"] = " ".join(grids(path, grid_dir, vid, duration, payoff_time(rms)))
+        out["grids"] = " ".join(grids(path, grid_dir, vid, duration, payoff))
     return out

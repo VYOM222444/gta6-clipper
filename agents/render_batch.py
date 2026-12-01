@@ -31,6 +31,7 @@ from pathlib import Path
 from lib import hinglish, reframe
 from lib import style as clip_style
 from lib import edits, render, sheets
+from lib.styles import music_pick
 from lib.config import load_rules, load_settings
 from lib.schema import TABS
 
@@ -154,6 +155,7 @@ def is_gpu_error(exc):
     return any(k in str(exc).lower() for k in GPU_ERRORS)
 
 
+SOUNDS = []          # Sounds tab rows (main reads them once): a song name for each clip's .txt
 HINDI_AS = ("ur",)   # Whisper languages that are really our Hindi streamers: transcribe again as Hindi
 
 
@@ -476,7 +478,7 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
         return {"render_status": "done", "output_path": str(test["out"]), "tags": edit_tags}
     save_preview(tmp, ass_path, chunks, cfg, row, day)
     shutil.move(str(tmp), str(mp4))  # Drive is a different disk: move, not rename
-    txt.write_text(render.post_text(row), encoding="utf-8")
+    txt.write_text(render.post_text(row, music_pick(SOUNDS, row.get("batch_id"))), encoding="utf-8")
     print(f"  {row['batch_id']} {row['brand']}: {dur:.0f}s, {len(words)} words ({lang}) -> {mp4}")
     return {"fetch_status": "done", "render_status": "done", "output_path": str(mp4),
             "rendered_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -594,6 +596,10 @@ def main():
                       f"{cfg.get('delete_unposted_after_days', 7)} days (Drive trash keeps them 30 days).")
         except Exception as e:   # never block the render on this
             print(f"note: clean-up of posted clips skipped ({str(e)[:100]})")
+    try:
+        SOUNDS[:] = sheets.read_records(ss.worksheet("Sounds"))
+    except Exception:
+        SOUNDS[:] = []   # no Sounds tab yet (Style Learner not run): no music idea in the .txt
     todo = to_render(rows, limit, max_age, rerender=again)
     if again:
         missing = sorted(set(again) - {r.get("batch_id") for r in todo})

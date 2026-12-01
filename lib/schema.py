@@ -75,5 +75,12 @@ TABS = {
         "video_id", "source", "url", "title", "channel_title", "views", "format",
         "duration_s", "cuts", "cuts_per_10s", "first_cut_s", "cut_times", "zooms", "zoom_times",
         "shakes", "freezes", "sound_hits", "hit_times", "loud_share", "grids", "studied_at", "status",
+        "payoff_s", "energy", "energy_peak_s", "energy_shape", "hook_energy", "ending", "end_after_payoff_s",
+        "song", "song_artist",
     ],
+    # Songs the top Shorts use (Style Learner) + the owner's own picks (source = owner, never overwritten).
+    # The Renderer writes one of them as "MUSIC IDEA" in each clip's .txt.
+    "Sounds": ["key", "song", "artist", "uses", "total_views", "score", "example_url", "source", "updated_at"],
+    # Hook library: the exact hook text on screen of the top Shorts (Researcher tags), by views.
+    "Hooks": ["video_id", "hook_text", "hook_kind", "format", "views", "breakout", "title", "url", "updated_at"],
 }

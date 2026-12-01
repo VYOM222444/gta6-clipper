@@ -1102,4 +1102,19 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   saved as download_failed and retried next run; YouTube's bot check stops the run. Settings `style_learner`.
   Checked with ffmpeg on synthetic clips (cut, freeze, shake, zoom, beep found at the right times) and 2 real
   reference Shorts (~90 s per 57 s Short on this sandbox's CPU, mostly decoding). 298 tests.
+- 2026-12-01 (Style Learner, pieces 2-4, owner: "build them together"): same Colab step (cell 7, now runs on its
+  own after cells 1-4: sets the repo path, node and cookies itself). (2) Song detector: yt-dlp also writes the
+  info json; `styles.song_from_info` = YouTube's own music data (track / artists) else a "Song: / Music: / ♪"
+  line in the description (not checked on live YouTube data yet: how often Shorts carry track data is unknown)
+  -> Styles song / song_artist; new tab `Sounds` (songs of the studied Shorts, score = uses x log10 total
+  views; owner can add rows with source = owner, never overwritten); the Renderer reads it once per run and
+  writes "MUSIC IDEA" (owner songs + top 5 auto, spread over clips by batch_id) at the top of each clip's .txt.
+  (3) Hook library: new tab `Hooks` = hook_text_on_screen + kind of the top 100 Research Shorts by views
+  (Researcher's Gemini tags, no new calls), refreshed every run; first spoken line comes with piece 5.
+  (4) Energy curve: digit 0-9 per second (motion 40% absolute, loudness 40% within the Short, cuts 20%) ->
+  energy, energy_peak_s, energy_shape (front_loaded / build_up / flat), hook_energy (first 2 s); ending =
+  loop (last frame looks like one of the first 0.5 s) / fade_out / cut_on_payoff (<= 1.5 s after the
+  loudest moment) / still_end / runs_on + end_after_payoff_s + payoff_s. New Styles columns at the end.
+  Checked on synthetic clips + 2 reference Shorts (the Kai Cenat one: loop, confirmed by its first/last
+  frames). 305 tests.
 
