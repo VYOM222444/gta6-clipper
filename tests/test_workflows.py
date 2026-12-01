@@ -1,6 +1,12 @@
 """Workflow wiring: the chain Scout -> Tracker -> Signals -> Watcher and the guards."""
+import os
 import re
+import shutil
+import subprocess
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import pytest
 
 WF = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 
@@ -63,3 +69,45 @@ def test_next_deep_run_starts_only_after_the_counter_is_pushed():
     save, start = deep.index("name: Save Gemini call counter"), deep.index("name: Start the next deep run")
     assert save < start
     assert "if: success() && hashFiles('data/.deep_continue') != ''" in deep[start:]
+
+
+def guard_script(name):
+    """The bash `run: |` script of a workflow's guard job, de-indented."""
+    block = jobs(name)["guard"]
+    m = re.search(r"\n( +)run: \|\n", block)
+    indent = len(m.group(1)) + 2
+    lines = []
+    for line in block[m.end():].splitlines():
+        if line.strip() and len(line) - len(line.lstrip()) < indent:
+            break
+        lines.append(line[indent:])
+    return "\n".join(lines) + "\n"
+
+
+def run_guard(tmp_path, name, event, from_trigger, hours_ago):
+    """Run the real guard script with a fake `gh` whose last successful run started `hours_ago`."""
+    script = guard_script(name).replace("${{ github.event_name }}", event) \
+        .replace("${{ inputs.from_trigger }}", from_trigger)
+    started = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    gh = tmp_path / "gh"
+    gh.write_text('#!/bin/sh\ncase "$*" in\n  *"/jobs"*) echo "$FAKE_STARTED" ;;\n  *) echo 123 ;;\nesac\n')
+    gh.chmod(0o755)
+    out = tmp_path / "output"
+    out.write_text("")
+    env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}",
+           "GITHUB_OUTPUT": str(out), "GITHUB_REPOSITORY": "owner/repo", "FAKE_STARTED": started}
+    subprocess.run(["bash", "-e", "-c", script], env=env, check=True, capture_output=True, text=True)
+    return out.read_text().strip()
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_decider_backup_cron_does_not_make_a_morning_batch(tmp_path):
+    # 1 Dec: GitHub delivered the 12:53 UTC backup cron at 03:15 UTC next day, 14 h after the
+    # scheduler's evening run; the old 10 h guard let it make the day's batch at 08:45 IST (and it was
+    # 14 min short of making the guard skip that evening's scheduler run).
+    assert run_guard(tmp_path, "decider.yml", "schedule", "", 14) == "skip=true"
+    assert run_guard(tmp_path, "decider.yml", "schedule", "", 25) == "skip=false"   # scheduler missed a day
+    # the scheduler (from_trigger) keeps its 10 h guard; the manual button always runs
+    assert run_guard(tmp_path, "decider.yml", "workflow_dispatch", "1", 10.2) == "skip=false"
+    assert run_guard(tmp_path, "decider.yml", "workflow_dispatch", "1", 3) == "skip=true"
+    assert run_guard(tmp_path, "decider.yml", "workflow_dispatch", "", 0.5) == "skip=false"

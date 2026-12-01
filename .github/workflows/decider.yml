@@ -3,7 +3,9 @@ name: Decider
 # Evening batch: picks today's clips from ready moments, one brand each, writes hooks /
 # titles / captions (one Gemini text call), writes the Batch tab (auto-approved) and saves
 # batches/<date>.json. Started by the Apps Script scheduler (~18:00 IST) with a backup cron
-# at 12:53 UTC (18:23 IST); a guard skips the run if it really ran < 10 h ago. The manual
+# at 12:53 UTC (18:23 IST); a guard skips a scheduler start if it really ran < 10 h ago, and the
+# backup cron if it ran < 20 h ago (GitHub delivers that cron 7-14 h late: on 1 Dec at 03:15 UTC
+# it made the day's batch at 08:45 IST, 14 min short of blocking the evening run). The manual
 # button always runs (tops up today's batch to the target).
 on:
   schedule:
@@ -25,8 +27,9 @@ concurrency:
 
 jobs:
   guard:
-    # Skip a scheduled / external-trigger run if decide really ran < 10 h ago (overlapping
-    # triggers). Manual button and chain starts always run.
+    # Skip an external-trigger run if decide really ran < 10 h ago (overlapping triggers), and the
+    # backup cron if it ran < 20 h ago (the cron only matters when the scheduler missed a day).
+    # Manual button and chain starts always run.
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
@@ -44,8 +47,12 @@ jobs:
             last=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -q '.jobs[] | select(.name=="decide" and .conclusion=="success") | .started_at')
             [ -n "$last" ] && break
           done
-          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt $(( 10 * 3600 )) ]; then
-            echo "Last real run started $last (< 10 h ago): skipping."
+          hours=10
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            hours=20
+          fi
+          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt $(( hours * 3600 )) ]; then
+            echo "Last real run started $last (< $hours h ago): skipping."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
             echo "Last real run: ${last:-never}. Running."

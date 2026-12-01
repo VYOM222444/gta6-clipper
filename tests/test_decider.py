@@ -76,6 +76,28 @@ def test_finish_clip_is_always_valid():
     assert clip["title_label"] == "FLIP GTA 6" or len(clip["title_label"].split()) >= 2
 
 
+def test_long_titles_are_cut_on_a_whole_phrase():
+    # 1 Dec batch: Gemini's titles were over 60 chars; the plain cut left these on YouTube
+    cut = decider._cut_title
+    assert cut("GTA 6 patch finally fixes broken wanted levels with no witnesses 🚨", 60) == \
+        "GTA 6 patch finally fixes broken wanted levels 🚨"          # was "... with no"
+    assert cut("GTA 6 update triggers crazy police shootout after store update 🔫", 60) == \
+        "GTA 6 update triggers crazy police shootout 🔫"             # was "... after store"
+    assert cut("GTA 6 streamer gives brutal motivation speech about failing exams 📚", 60) == \
+        "GTA 6 streamer gives brutal motivation speech 📚"
+    # only the emoji didn't fit: keep every word
+    assert cut("GTA 6 credits duration shocks streamer playing until finish 😳", 60) == \
+        "GTA 6 credits duration shocks streamer playing until finish"
+    # short titles untouched; never cut so much that less than half is left
+    assert cut("GTA 6 bike crash 💀", 60) == "GTA 6 bike crash 💀"
+    assert cut("GTA 6 Lucia and Jason rob a bank in the craziest heist ever seen in Vice City", 60) == \
+        "GTA 6 Lucia and Jason rob a bank in the craziest heist ever"
+    m = {**mom("v1-g100", "v1"), "_brand": "wasted_again"}
+    clip = decider.finish_clip(m, {"title": "GTA 6 discussions reveal massive cut content and future expansions 🎰",
+                                   "hook_text": "h", "title_label": "CUT CONTENT"}, R)
+    assert clip["title"] == "GTA 6 discussions reveal massive cut content 🎰"
+
+
 def test_plan_tops_up_today_and_numbers_after_existing():
     moments = [mom(f"m{i}", f"v{i}", channel=f"C{i}") for i in range(10)]
     batch_rows = [{"batch_id": "2026-11-23-01", "brand": "wasted_again", "content_type": "chaos"},

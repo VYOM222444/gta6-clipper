@@ -1066,3 +1066,20 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   has the same gap (raw RemoteDisconnected would crash Scout/Tracker), never seen yet. GitHub's fresh-tier
   cron (11:23 UTC) ran 8 h late, after the Decider. Playbook `alerts.new_trick`: emoji / sticker pop-ups
   (#2 viral for stream clips, winners 52% vs 35%) since 29 Nov. 286 tests.
+- 2026-12-01 (health check): all 59 runs green (chain 4/4, 7 live-mode chains, Researcher 350/350 by the deep
+  chain 14:36-15:09 UTC, so the late fresh run and the daily run analysed 0). (1) GitHub delivers the Decider's
+  12:53 UTC backup cron 7-14 h late every day (19:49 UTC-03:15 UTC next day, 18 Nov-1 Dec); the 10 h guard
+  let the 03:15 UTC one make the 1 Dec batch at 08:45 IST (15 clips from overnight moments; the scheduler's
+  evening run tops it up) and 14 min later it would have made the guard skip that evening's scheduler run.
+  decider.yml guard: a `schedule` start now needs 20 h since the last real run (scheduler starts keep 10 h),
+  so the cron still covers a day the scheduler missed. Test runs the real guard script with a fake `gh`.
+  (2) Gemini (Flash-Lite) often writes titles over 60 chars and `_cut` left "... wanted levels with no",
+  "... shootout after store" (8 of 15 titles on 1 Dec; 9/24 on 18 Nov, 7/14 on 24 Nov). `decider._cut_title`:
+  drops only the emoji if that is all that doesn't fit, ends before the phrase the cut broke (after / about /
+  and / with ...) when >= half is left, never on a small dangling word, and puts the emoji back when it fits.
+  Not changed: Flash's daily 429 ("limit: 20") came at 01:06 UTC with our counter at 4/15 and every counted
+  Flash call that day was a 403 or 429: Flash served 0 Watcher requests (503s are refunded by us but seem to
+  count at Google); the Watcher runs on Flash-Lite. Playbook style.layout flipped fill -> blur at 14:56 UTC
+  30 Nov ("100% of winners" = 3 of 24 stream-clip winners: `_mode` ignores split_screen_facecam (19) and
+  other (2)); renders without a facecam will use the blurred background. Alert: emoji / sticker pop-ups
+  (#4 viral for stream clips). 288 tests.
