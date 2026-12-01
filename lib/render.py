@@ -358,9 +358,11 @@ def ffmpeg_cmd(src, ass_path, fonts_dir, out, tpl, src_w, src_h, duration, has_a
     return cmd
 
 
-def post_text(row):
-    """The .txt saved next to each clip: what to paste when posting."""
-    return (f"BRAND: {row.get('brand', '')}\n\n"
+def post_text(row, music=""):
+    """The .txt saved next to each clip: what to paste when posting. `music` = a song the top Shorts
+    use (Sounds tab) to add in the app; the video itself has no music."""
+    tip = (f"MUSIC IDEA (add it in the app, low volume under the voice):\n{music}\n\n" if music else "")
+    return (f"BRAND: {row.get('brand', '')}\n\n" + tip +
             f"TITLE:\n{row.get('title', '')}\n\n"
             f"DESCRIPTION:\n{row.get('description', '')}\n\n"
             f"HASHTAGS:\n{row.get('hashtags', '')}\n\n"

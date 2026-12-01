@@ -99,6 +99,7 @@ def test_main_writes_styles_tab(monkeypatch, tmp_path):
                         else (path.write_bytes(b"x"), "")[1])
     monkeypatch.setattr(sl.styles, "measure", lambda path, folder, vid: {"duration_s": 20, "cuts_per_10s": 3.0,
                                                                          "zooms": 1, "shakes": 0, "freezes": 0, "sound_hits": 2})
+    monkeypatch.setattr(sl.styles, "song_from_info", lambda info: ("Every Little Thing", "8lanco"))
     monkeypatch.setenv("CLIPPER_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("CLIPPER_STYLES", "5")
     assert sl.main() == 0
@@ -106,3 +107,76 @@ def test_main_writes_styles_tab(monkeypatch, tmp_path):
     assert rows["v1"]["status"] == "studied" and str(rows["v1"]["cuts_per_10s"]) == "3.0"
     assert rows["v2"]["status"].startswith("download_failed")
     assert ss.worksheet("Styles").row_values(1) == TABS["Styles"]
+    assert rows["v1"]["song"] == "Every Little Thing"
+    sounds = ss.worksheet("Sounds").get_all_records()
+    assert [r["song"] for r in sounds] == ["Every Little Thing"]
+    assert ss.worksheet("Hooks").row_values(1) == TABS["Hooks"]
+
+
+# --- pieces 2-4 -------------------------------------------------------------------------------
+
+def test_song_from_info():
+    assert styles.song_from_info({"track": "Every Little Thing", "artists": ["8lanco"]}) == ("Every Little Thing", "8lanco")
+    assert styles.song_from_info({"description": "crazy clip\n♫ Song: Murder In My Mind - Kordhell\n#gta6"}) == \
+        ("Murder In My Mind", "Kordhell")
+    assert styles.song_from_info({"description": "Music: Metamorphosis by INTERWORLD"}) == ("Metamorphosis", "INTERWORLD")
+    assert styles.song_from_info({"description": "subscribe for more #gta6"}) == ("", "")
+    assert styles.song_from_info(None) == ("", "")
+
+
+def test_sounds_from_styles_ranks_by_uses_and_views():
+    rows = [{"song": "A", "song_artist": "x", "views": "1000000", "url": "u1"},
+            {"song": "a ", "song_artist": "X", "views": "5000", "url": "u2"},
+            {"song": "B", "song_artist": "", "views": "9000000", "url": "u3"},
+            {"song": "", "views": "1"}]
+    s = styles.sounds_from_styles(rows, "now")
+    assert [x["song"] for x in s] == ["A", "B"]
+    assert s[0]["uses"] == 2 and s[0]["example_url"] == "u1" and s[0]["source"] == "auto"
+
+
+def test_music_pick_owner_songs_and_stable():
+    rows = [{"song": "Auto1", "artist": "x", "score": "9", "source": "auto"},
+            {"song": "Mine", "artist": "", "score": "", "source": "owner"}]
+    picks = {styles.music_pick(rows, f"2026-12-01-{i:02d}") for i in range(20)}
+    assert picks == {"Auto1 - x", "Mine"}
+    assert styles.music_pick(rows, "id") == styles.music_pick(rows, "id")
+    assert styles.music_pick([], "id") == ""
+
+
+def test_hooks_from_research():
+    rows = [{"video_id": "a", "views": "500", "url": "ua", "features": json.dumps({"hook_text_on_screen": "HE DID WHAT", "hook_text_kind": "reaction"})},
+            {"video_id": "b", "views": "900", "features": json.dumps({"hook_text_on_screen": "none"})},
+            {"video_id": "c", "views": "800", "features": json.dumps({"hook_text_on_screen": "NEVER do this in GTA 6"})},
+            {"video_id": "d", "views": "1", "features": "bad"}]
+    h = styles.hooks_from_research(rows, "now")
+    assert [x["video_id"] for x in h] == ["c", "a"] and h[1]["hook_kind"] == "reaction"
+
+
+def test_energy_curve_and_shape():
+    fps, frame = 30, styles.FRAME
+    diffs = np.r_[np.full(60, 15.0), np.full(120, 1.0)]          # busy first 2 s, then calm
+    rms = np.r_[np.full(40, 0.5), np.full(80, 0.02)]
+    c = styles.energy_curve(diffs, fps, rms, [0.5, 1.5], 6.0, frame)
+    assert len(c) == 6 and c[0] >= 7 and c[-1] <= 1
+    info = styles.energy_info(c)
+    assert info["energy_shape"] == "front_loaded" and info["energy_peak_s"] in (0, 1) and info["hook_energy"] >= 7
+    assert styles.energy_info([1, 1, 2, 5, 8, 9])["energy_shape"] == "build_up"
+
+
+def test_ending_types():
+    rng = np.random.default_rng(2)
+    a, b = rng.uniform(0, 255, (20, 12)), rng.uniform(0, 255, (20, 12))
+    loop = np.array([a] * 5 + [b] * 20 + [a])
+    assert styles.ending_type(loop, 10, styles.frame_diffs(loop), np.zeros(0), 2.6, 1.0)[0] == "loop"
+    dark = np.array([a] * 5 + [b] * 20 + [b * 0.1])
+    assert styles.ending_type(dark, 10, styles.frame_diffs(dark), np.zeros(0), 2.6, 1.0)[0] == "fade_out"
+    moving = np.array([rng.uniform(0, 255, (20, 12)) for _ in range(40)])
+    d = styles.frame_diffs(moving)
+    assert styles.ending_type(moving, 10, d, np.zeros(0), 4.0, 3.0) == ("cut_on_payoff", 1.0)
+    assert styles.ending_type(moving, 10, d, np.zeros(0), 4.0, 1.0)[0] == "runs_on"
+
+
+def test_post_text_music_idea():
+    from lib import render
+    assert "MUSIC IDEA" in render.post_text({"brand": "x"}, "Song - Artist")
+    assert "MUSIC IDEA" not in render.post_text({"brand": "x"})
