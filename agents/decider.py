@@ -190,6 +190,49 @@ def _cut(text, n):
     return text[:n].rsplit(" ", 1)[0].rstrip(",.;:-–")
 
 
+# A title never ends on these (1 Dec: Gemini wrote titles over 60 chars and a plain cut left
+# "... wanted levels with no", "... shootout after store", "... speech about failing" on YouTube).
+DANGLING = {"a", "an", "the", "and", "or", "but", "nor", "so", "with", "without", "to", "of", "for", "from",
+            "in", "into", "on", "onto", "at", "by", "after", "before", "about", "as", "than", "that", "this",
+            "while", "during", "until", "when", "where", "who", "which", "vs", "his", "her", "their", "its",
+            "my", "your", "our", "no", "not", "is", "are", "was", "were", "be", "&", "+"}
+# words that start the phrase a cut most likely broke off: the title ends before them
+BREAKS = {"after", "before", "about", "with", "without", "while", "during", "until", "and", "but", "or",
+          "because", "since", "than", "vs", "when"}
+
+
+def _cut_title(text, n):
+    """At most n characters, ending on a whole phrase. Only a trailing emoji too many -> drop it.
+    Words too many -> whole words, then end before the phrase the cut broke ("... shootout after
+    store" -> "... shootout") if at least half of n is left, never on a dangling small word
+    ("... levels with no" -> "... levels"); the emoji goes back on when it fits."""
+    text = " ".join(str(text).split())
+    if len(text) <= n:
+        return text
+    words = text.split(" ")
+    emoji = words.pop() if len(words) > 1 and not any(ch.isalnum() for ch in words[-1]) else ""
+    body = " ".join(words)
+    if len(body) <= n:
+        return body
+    head = body[:n + 1]
+    kept = head.rsplit(" ", 1)[0].split(" ") if " " in head else [body[:n]]
+
+    def low(w):
+        return w.lower().strip(",.;:!?")
+
+    for i in range(len(kept) - 1, 0, -1):
+        if low(kept[i]) in BREAKS:
+            if len(" ".join(kept[:i])) >= n // 2:
+                kept = kept[:i]
+            break
+    while len(kept) > 1 and low(kept[-1]) in DANGLING:
+        kept.pop()
+    out = " ".join(kept).rstrip(",.;:-–&+")
+    if emoji and len(out) + 1 + len(emoji) <= n:
+        out = f"{out} {emoji}"
+    return out
+
+
 def finish_clip(m, text, rules):
     """Turn Gemini's (or fallback) text into a valid batch clip."""
     pk, hk, tl = rules["packaging"], rules["hook"], rules["title_label"]
@@ -203,7 +246,7 @@ def finish_clip(m, text, rules):
     title = str(text.get("title", "")).strip()
     if "gta 6" not in title.lower() and "gta vi" not in title.lower():
         title = "GTA 6 " + title
-    title = _cut(title, pk["title_max_chars"])
+    title = _cut_title(title, pk["title_max_chars"])
     topic = []
     for t in text.get("topic_hashtags") or []:
         t = "#" + TAG_RE.sub("", str(t))
