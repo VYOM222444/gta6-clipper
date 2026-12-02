@@ -107,6 +107,17 @@ def test_main_writes_styles_tab(monkeypatch, tmp_path):
     monkeypatch.setattr(sl.styles, "measure", lambda path, folder, vid: {"duration_s": 20, "cuts_per_10s": 3.0,
                                                                          "zooms": 1, "shakes": 0, "freezes": 0, "sound_hits": 2})
     monkeypatch.setattr(sl.styles, "song_from_info", lambda info: ("Every Little Thing", "8lanco"))
+
+    class FakeHelpers:
+        def __init__(self, *a):
+            self._gemini = None
+
+        def words(self, path):
+            return [{"word": "bro", "start": 0.2, "end": 0.4}, {"word": "what", "start": 0.45, "end": 0.7}]
+
+        def gemini(self):
+            return None
+    monkeypatch.setattr(sl, "Helpers", FakeHelpers)
     monkeypatch.setenv("CLIPPER_OUTPUT_DIR", str(tmp_path))
     monkeypatch.setenv("CLIPPER_STYLES", "5")
     assert sl.main() == 0
@@ -115,6 +126,7 @@ def test_main_writes_styles_tab(monkeypatch, tmp_path):
     assert rows["v2"]["status"].startswith("download_failed")
     assert ss.worksheet("Styles").row_values(1) == TABS["Styles"]
     assert rows["v1"]["song"] == "Every Little Thing"
+    assert rows["v1"]["first_line"] == "bro what" and str(rows["v1"]["speech_words"]) == "2"
     sounds = ss.worksheet("Sounds").get_all_records()
     assert [r["song"] for r in sounds] == ["Every Little Thing"]
     assert ss.worksheet("Hooks").row_values(1) == TABS["Hooks"]
@@ -187,3 +199,101 @@ def test_post_text_music_idea():
     from lib import render
     assert "MUSIC IDEA" in render.post_text({"brand": "x"}, "Song - Artist")
     assert "MUSIC IDEA" not in render.post_text({"brand": "x"})
+
+
+# --- piece 5 ------------------------------------------------------------------------------------
+
+def W(*items):
+    return [{"word": w, "start": s, "end": e} for w, s, e in items]
+
+
+def test_speech_stats_and_sfx_split():
+    words = W(("bro", 0.5, 0.7), ("what", 0.75, 1.0), ("is", 1.05, 1.2), ("that", 2.0, 2.3))
+    st = styles.speech_stats(words, 10)
+    assert st["first_line"] == "bro what is" and st["first_word_s"] == 0.5 and st["speech_words"] == 4
+    assert styles.speech_stats([], 10)["speech_words"] == 0
+    assert styles.sfx_from_hits([0.5, 1.6, 2.1, 5.0], words) == [1.6, 5.0]
+
+
+def test_card_fields_and_guess():
+    f = styles.card_fields({"caption_style": "phrase", "caption_words": 3, "tricks": ["zoom_ins", "loop_ending"],
+                            "new_tricks": ["red arrow pointer"], "music_guess": "Metamorphosis - INTERWORLD",
+                            "why_it_works": "fast cuts on every laugh"})
+    assert f["tricks"] == "zoom_ins loop_ending" and f["card_summary"] == "fast cuts on every laugh"
+    assert json.loads(f["card"])["caption_words"] == 3
+    assert styles.guess_song("Metamorphosis - INTERWORLD") == ("Metamorphosis", "INTERWORLD")
+    assert styles.guess_song("unknown") == ("", "")
+
+
+def test_sounds_include_gemini_guesses_below_confirmed():
+    rows = [{"song": "", "music_guess": "Guess Song - X", "views": "9000000", "url": "g"},
+            {"song": "Real", "song_artist": "Y", "views": "10000", "url": "r"},
+            {"source": "gap", "music_guess": "nope - z"}]
+    s = styles.sounds_from_styles(rows, "now")
+    assert {x["source"] for x in s} == {"auto", "gemini_guess"}
+    pick_pool = {styles.music_pick(s, f"id{i}", top=1) for i in range(10)}
+    assert pick_pool == {"Real - Y"}          # confirmed songs first
+
+
+def test_card_schema_tricks_are_skill_keys():
+    from lib.skills import SKILLS
+    sch = styles.card_schema()
+    assert sch["properties"]["tricks"]["items"]["enum"] == list(SKILLS)
+
+
+def top_row(i, fmt="stream_clip", tricks="zoom_ins emoji_or_stickers", cuts=8.0, card=True, **kw):
+    r = {"video_id": f"t{i}", "source": "top", "status": "studied", "format": fmt, "views": str(100000 * (i + 1)),
+         "cuts_per_10s": cuts, "zooms": 2, "duration_s": 20, "sfx_count": 2, "hook_energy": 6, "words_per_s": 3,
+         "first_cut_s": 0.8, "ending": "loop", "energy_shape": "front_loaded",
+         "tricks": tricks, "card": "{}" if card else "", "new_tricks": "red arrow | glow outline"}
+    r.update(kw)
+    return r
+
+
+def test_gap_rows():
+    top = [top_row(i) for i in range(6)] + [top_row(9, fmt="comparison")]
+    ours = [{"video_id": f"o{i}", "source": "ours", "status": "studied", "cuts_per_10s": 2.0, "zooms": 2,
+             "duration_s": 20, "sfx_count": 2, "hook_energy": 6, "words_per_s": 3, "first_cut_s": 5,
+             "ending": "runs_on", "energy_shape": "front_loaded"} for i in range(3)]
+    g = {r["video_id"]: r for r in styles.gap_rows(top + ours, "now")}
+    assert g["gap:stream_clip:emoji_or_stickers"]["status"] == "BUILD NEXT"
+    assert g["gap:stream_clip:zoom_ins"]["status"] == "HAVE IT"
+    assert g["gap:stream_clip:new:red_arrow"]["status"] == "NEW TRICK"
+    assert g["gap:stream_clip:cuts_per_10s"]["status"] == "DIFFERENT"
+    assert "theirs 8.0 vs ours 2.0" in g["gap:stream_clip:cuts_per_10s"]["title"]
+    assert g["gap:stream_clip:hook_energy"]["status"] == "SAME"
+    assert g["gap:stream_clip:ending"]["status"] == "DIFFERENT"
+    assert not any(k.startswith("gap:comparison") for k in g)        # only 1 comparison Short
+    order = [r["status"] for r in styles.gap_rows(top + ours, "now")]
+    assert order.index("BUILD NEXT") < order.index("HAVE IT")
+
+
+def test_gap_rows_without_ours_says_no_data():
+    g = {r["video_id"]: r for r in styles.gap_rows([top_row(i) for i in range(5)], "now")}
+    assert g["gap:stream_clip:cuts_per_10s"]["status"] == "NO DATA"
+
+
+def test_ours_to_study():
+    b = [{"batch_id": "2026-12-01-01", "render_status": "done", "output_path": "/x/1.mp4"},
+         {"batch_id": "2026-12-02-01", "render_status": "done", "output_path": "/x/2.mp4"},
+         {"batch_id": "2026-12-02-02", "render_status": "failed", "output_path": ""},
+         {"batch_id": "2026-12-02-03", "render_status": "done", "output_path": "/x/3.mp4"}]
+    got = [r["batch_id"] for r in styles.ours_to_study(b, {"2026-12-02-03"})]
+    assert got == ["2026-12-02-01", "2026-12-01-01"]
+
+
+def test_style_card_sends_images_and_reads_answer(tmp_path):
+    (tmp_path / "v_hook.jpg").write_bytes(b"\xff\xd8jpg")
+    (tmp_path / "v_all1.jpg").write_bytes(b"\xff\xd8jpg")
+
+    class FakeGem:
+        def remaining(self):
+            return 5
+
+        def generate_json(self, parts, prompt, schema, temperature=0.4, media_resolution=None):
+            self.parts, self.prompt, self.res = parts, prompt, media_resolution
+            return {"caption_style": "phrase", "layout": "full_vertical", "tricks": [], "why_it_works": "x"}, "m"
+    gem = FakeGem()
+    card = sl.style_card(gem, {"video_id": "v", "cuts_per_10s": 4.0}, tmp_path, W(("hey", 0.1, 0.3)))
+    assert card["caption_style"] == "phrase" and len(gem.parts) == 2
+    assert "cuts_per_10s=4.0" in gem.prompt and "[0.1] hey" in gem.prompt and gem.res == "MEDIA_RESOLUTION_MEDIUM"

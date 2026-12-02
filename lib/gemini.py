@@ -235,7 +235,7 @@ class Gemini:
                 total += max(budget - self.usage.used(b), 0)
         return total
 
-    def generate_json(self, parts, prompt, schema, temperature=0.4):
+    def generate_json(self, parts, prompt, schema, temperature=0.4, media_resolution="MEDIA_RESOLUTION_LOW"):
         """Answer from the first model that serves the request. If all are busy, wait
         `retry_wait` s and go through the list once more (unless retry_wait is None)."""
         rounds = 1 if self.retry_wait is None else 2
@@ -244,19 +244,19 @@ class Gemini:
             if r:
                 self._sleep(self.retry_wait)
             try:
-                return self._try_models(parts, prompt, schema, temperature)
+                return self._try_models(parts, prompt, schema, temperature, media_resolution)
             except Transient as e:
                 last = e
         raise last
 
-    def _try_models(self, parts, prompt, schema, temperature):
+    def _try_models(self, parts, prompt, schema, temperature, media_resolution="MEDIA_RESOLUTION_LOW"):
         body = {
             "contents": [{"role": "user", "parts": list(parts) + [{"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json",
                                  "responseSchema": schema, "temperature": temperature},
         }
-        if parts:  # video input: fewer tokens per frame -> faster answers, less quota
-            body["generationConfig"]["mediaResolution"] = "MEDIA_RESOLUTION_LOW"
+        if parts and media_resolution:  # video input: fewer tokens per frame -> faster answers, less quota
+            body["generationConfig"]["mediaResolution"] = media_resolution   # (images with text: MEDIUM)
         last, busy = None, None
         for model in list(self.models):
             try:

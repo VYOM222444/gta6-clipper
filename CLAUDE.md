@@ -1124,4 +1124,22 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   other and untagged Shorts skipped. Sounds: 0 songs (YouTube gives no track data for these Shorts): MUSIC IDEA
   needs the owner's own songs (Sounds tab, source = owner) for now. Notebook cell 6 now runs on its own after
   cells 1-4 (it crashed with "No module named agents" when cell 5 was skipped).
+- 2026-12-02 (Style Learner piece 5, owner's answers: Whisper large-v3, 30 Gemini calls/day, music guess on):
+  per studied Short: Whisper words (`style_learner.whisper_model`, render_batch.Transcriber, GPU if there) ->
+  speech_words, words_per_s, first_line (until the first 0.5 s pause, max 12 words), first_word_s; sound
+  effects = sound hits that don't start a word (sfx_count / sfx_times). Gemini style card (1 Flash-Lite call,
+  `style_learner.gemini` budget 30/day, counter in Drive `_styles/gemini_usage.json`, Colab secret
+  GEMINI_API_KEY; without it the cards are skipped): hook + payoff + whole-clip grids (MEDIUM resolution, so
+  text is readable) + numbers + transcript -> caption style / words / position / look / animation, hook text +
+  look, layout, effects with times, sound-effect types, music type + `music_guess`, `tricks` (lib/skills keys)
+  + `new_tricks`, why_it_works -> Styles columns (full JSON in `card`). Music guesses go to the Sounds tab as
+  source gemini_guess at half score, below YouTube-confirmed songs. Our own rendered clips still in Drive
+  (Batch output_path, newest first, `ours_per_run` 10) are measured + transcribed the same way (source = ours,
+  no card). Gap list = Styles rows `gap:<format>:<key>` (source gap; title = text, status, views = share /
+  value, cuts = number of Shorts): per format with >= 5 studied Shorts, views-weighted (log10): tricks used by
+  >= 20% -> BUILD NEXT (lib/skills have=False) / HAVE IT; Gemini's new tricks in >= 2 Shorts -> NEW TRICK;
+  numbers (cuts/10 s, zooms/10 s, sound effects/10 s, hook energy, words/s, length, first cut) theirs
+  (weighted median) vs ours (median) -> DIFFERENT at >= 1.5x else SAME (NO DATA before ours are measured);
+  most common ending / energy shape theirs vs ours. The Colab log prints the top gaps. `lib/gemini.generate_json`
+  takes `media_resolution` (default LOW as before). 314 tests.
 

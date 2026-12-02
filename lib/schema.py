@@ -77,6 +77,9 @@ TABS = {
         "shakes", "freezes", "sound_hits", "hit_times", "loud_share", "grids", "studied_at", "status",
         "payoff_s", "energy", "energy_peak_s", "energy_shape", "hook_energy", "ending", "end_after_payoff_s",
         "song", "song_artist",
+        # piece 5: Whisper + Gemini style card (gap rows reuse title / format / views / status / cuts)
+        "speech_words", "words_per_s", "first_line", "first_word_s", "sfx_count", "sfx_times",
+        "caption_style", "caption_words", "tricks", "new_tricks", "music_guess", "card_summary", "card",
     ],
     # Songs the top Shorts use (Style Learner) + the owner's own picks (source = owner, never overwritten).
     # The Renderer writes one of them as "MUSIC IDEA" in each clip's .txt.
