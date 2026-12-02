@@ -127,6 +127,8 @@ def test_main_writes_styles_tab(monkeypatch, tmp_path):
     assert ss.worksheet("Styles").row_values(1) == TABS["Styles"]
     assert rows["v1"]["song"] == "Every Little Thing"
     assert rows["v1"]["first_line"] == "bro what" and str(rows["v1"]["speech_words"]) == "2"
+    tr = list((tmp_path / "_styles").rglob("v1.transcript.txt"))
+    assert tr and "[0.2] bro [0.5] what" in tr[0].read_text() and "PLAIN TEXT:\nbro what" in tr[0].read_text()
     sounds = ss.worksheet("Sounds").get_all_records()
     assert [r["song"] for r in sounds] == ["Every Little Thing"]
     assert ss.worksheet("Hooks").row_values(1) == TABS["Hooks"]
@@ -315,3 +317,17 @@ def test_junk_song_names_skipped():
     assert styles.guess_song("Spotify:") == ("", "")
     assert styles.sounds_from_styles([{"song": "TikTok:", "views": "5"}], "now") == []
     assert styles.song_from_info({"description": "Song: LOVE ME NOT (Ultra Slowed)"}) == ("LOVE ME NOT (Ultra Slowed)", "")
+def test_transcript_text():
+    t = styles.transcript_text(W(*[(f"w{i}", i * 0.5, i * 0.5 + 0.3) for i in range(10)]), "Title", "url")
+    assert t.startswith("Title\nurl\n\nWORDS WITH TIMES")
+    assert "[0.0] w0" in t and "[4.5] w9" in t and t.count("\n[") == 2   # 8 words per line
+    assert "PLAIN TEXT:\nw0 w1" in t
+    assert styles.transcript_text([], "T") == "T\n\n(no speech)\n"
+
+
+def test_style_force_yellow_keyword(capsys):
+    from agents import render_batch
+    st = render_batch.prepare_style({"style_force": {"caption_keyword_color": True, "keyword_color": "FFD60A",
+                                                     "_note": "x"}, "style_defaults": {}}, [])
+    assert st["caption_keyword_color"] is True and st["keyword_color"] == "FFD60A" and "_note" not in st
+    assert "forced in settings" in capsys.readouterr().out
