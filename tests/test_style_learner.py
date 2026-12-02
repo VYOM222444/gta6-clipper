@@ -16,10 +16,16 @@ def rr(vid, views, fmt=""):
 
 def test_pick_new_top_by_views_skips_studied_and_dupes():
     rows = [rr("a", 100), rr("b", 5000), rr("c", 300), rr("b", 7000), rr("d", 50), {"video_id": "e", "views": "9e9"}]
-    got = styles.pick_new(rows, {"c"}, top_n=3, per_run=10)
+    got = styles.pick_new(rows, {"c"}, top_n=3, per_run=10, formats=None)
     assert [r["video_id"] for r in got] == ["b", "a"]          # top 3 = b, c, a; c studied; e has no url
     assert got[0]["views"] == "7000"
-    assert len(styles.pick_new(rows, set(), top_n=100, per_run=1)) == 1
+    assert len(styles.pick_new(rows, set(), top_n=100, per_run=1, formats=None)) == 1
+
+
+def test_pick_new_only_our_formats():
+    rows = [rr("skit", 9_000_000, "skit_irl"), rr("s", 50_000, "stream_clip"), rr("u", 80_000),
+            {"video_id": "old", "url": "x", "views": "60000", "features": json.dumps({"facecam": True})}]
+    assert [r["video_id"] for r in styles.pick_new(rows, set())] == ["old", "s"]
 
 
 def test_fmt_of():
@@ -90,9 +96,10 @@ def test_measure_real_clip(tmp_path):
 def test_main_writes_styles_tab(monkeypatch, tmp_path):
     from tests.fakes import FakeSpreadsheet, FakeWorksheet
     from lib.schema import TABS
-    ss = FakeSpreadsheet([FakeWorksheet("Research", [["video_id", "url", "views", "title"],
-                                                     ["v1", "https://youtube.com/shorts/v1", "900", "a"],
-                                                     ["v2", "https://youtube.com/shorts/v2", "100", "b"]])])
+    feat = json.dumps({"format": "stream_clip"})
+    ss = FakeSpreadsheet([FakeWorksheet("Research", [["video_id", "url", "views", "title", "features"],
+                                                     ["v1", "https://youtube.com/shorts/v1", "900", "a", feat],
+                                                     ["v2", "https://youtube.com/shorts/v2", "100", "b", feat]])])
     monkeypatch.setattr(sl.sheets, "get_client", lambda: None)
     monkeypatch.setattr(sl.sheets, "open_sheet", lambda c, i: ss)
     monkeypatch.setattr(sl, "download", lambda url, path, js=None: "Sign in to confirm you're not a bot" if "v2" in url

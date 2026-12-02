@@ -108,7 +108,8 @@ def main():
     except Exception as e:
         print(f"Style Learner: sheet not readable ({str(e)[:120]}).")
         return 0
-    picks = styles.pick_new(research, done, cfg.get("top_n", 100), n)
+    picks = styles.pick_new(research, done, cfg.get("top_n", 100), n,
+                            tuple(cfg.get("formats") or styles.STUDY_FORMATS))
     if not picks:
         print("Style Learner: no new top Shorts to study.")
         update_library(ss, research)

@@ -39,19 +39,33 @@ def _views(r):
         return 0
 
 
+STUDY_FORMATS = ("stream_clip", "gameplay_clip", "comparison", "edit_montage", "news_talk")
+
+
 def fmt_of(r):
+    """The Researcher's format tag; Shorts tagged before `format` existed: a facecam = stream_clip."""
     try:
-        return (json.loads(r.get("features") or "{}") or {}).get("format") or ""
+        f = json.loads(r.get("features") or "{}") or {}
     except (ValueError, TypeError, AttributeError):
         return ""
+    if not isinstance(f, dict):
+        return ""
+    if f.get("format"):
+        return f["format"]
+    if f.get("facecam") is True or f.get("layout") == "split_screen_facecam":
+        return "stream_clip"
+    return ""
 
 
-def pick_new(research_rows, studied_ids, top_n=100, per_run=30):
-    """The top `top_n` Shorts by views (one per video), minus the ones already studied,
-    biggest first, at most `per_run`."""
+def pick_new(research_rows, studied_ids, top_n=100, per_run=30, formats=STUDY_FORMATS):
+    """The top `top_n` Shorts by views (one per video) of the formats we make, minus the ones already
+    studied, biggest first, at most `per_run`. 2 Dec: the top 5 by views included 2 real-life family
+    skits titled "GTA 6", so skits / other / not-yet-tagged Shorts are skipped."""
     best = {}
     for r in research_rows:
         vid, url = str(r.get("video_id") or ""), r.get("url")
+        if formats and fmt_of(r) not in formats:
+            continue
         if vid and url and _views(r) > _views(best.get(vid, {})):
             best[vid] = r
     top = sorted(best.values(), key=_views, reverse=True)[:top_n]

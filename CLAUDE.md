@@ -1117,4 +1117,11 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   loudest moment) / still_end / runs_on + end_after_payoff_s + payoff_s. New Styles columns at the end.
   Checked on synthetic clips + 2 reference Shorts (the Kai Cenat one: loop, confirmed by its first/last
   frames). 305 tests.
+- 2026-12-02 (Style Learner first real run, 5 Shorts): worked after one runtime restart (first try hit YouTube's
+  bot check). 2 of the 5 top-by-views "GTA 6" Shorts were real-life Indian family skits ("Kanjoos Dad X GTA 6"),
+  no gameplay. Fix: `styles.pick_new` studies only `style_learner.formats` (stream_clip, gameplay_clip,
+  comparison, edit_montage, news_talk; Shorts tagged before `format` existed: facecam = stream_clip); skits,
+  other and untagged Shorts skipped. Sounds: 0 songs (YouTube gives no track data for these Shorts): MUSIC IDEA
+  needs the owner's own songs (Sounds tab, source = owner) for now. Notebook cell 6 now runs on its own after
+  cells 1-4 (it crashed with "No module named agents" when cell 5 was skipped).
 
