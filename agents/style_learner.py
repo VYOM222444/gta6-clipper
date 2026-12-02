@@ -200,9 +200,12 @@ def update_library(ss, research, now=None):
 def update_gaps(ws, cfg, now):
     """Theirs vs ours -> gap rows in the Styles tab + the top ones in the log. Never fails."""
     try:
-        gaps = styles.gap_rows(sheets.read_records(ws), now, cfg.get("gap_min_shorts", 5))
-        if gaps:
-            sheets.upsert_rows(ws, TABS[TAB], "video_id", gaps)
+        existing = sheets.read_records(ws)
+        gaps = styles.gap_rows(existing, now, cfg.get("gap_min_shorts", 5),
+                               formats=tuple(cfg.get("formats") or styles.STUDY_FORMATS))
+        old = styles.stale_gaps(existing, gaps, now)
+        if gaps or old:
+            sheets.upsert_rows(ws, TABS[TAB], "video_id", gaps + old)
         top = [g for g in gaps if g["status"] in ("BUILD NEXT", "NEW TRICK", "DIFFERENT")][:8]
         print(f"Gap list: {len(gaps)} rows" + (":" if top else " (nothing to change yet)."))
         for g in top:
