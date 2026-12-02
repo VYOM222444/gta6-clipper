@@ -402,6 +402,16 @@
   "style_learner": {
     "_note": "Style Learner (agents/style_learner.py, Colab render notebook): top `top_n` Shorts by views from the Research tab, only ones not yet in the Styles tab, at most `per_run` per run; downloaded (<= 720p), measured, frame grids kept in Drive _styles/<date>/, video deleted.",
     "top_n": 100,
-    "per_run": 30
+    "per_run": 30,
+    "formats": ["stream_clip", "gameplay_clip", "comparison", "edit_montage", "news_talk"],
+    "whisper_model": "large-v3",
+    "ours_per_run": 10,
+    "gap_min_shorts": 5,
+    "gemini": {
+      "_note": "Style cards: 1 Flash-Lite call per new Short (grids + numbers + transcript). Needs the Colab secret GEMINI_API_KEY. Counter in Drive GTA6 Clipper/_styles/gemini_usage.json (shares Google's ~500/day Flash-Lite limit with the Researcher's 350).",
+      "models": ["gemini-flash-lite-latest"],
+      "daily_budget": 30,
+      "requests_per_minute": 10
+    }
   }
 }

@@ -39,19 +39,33 @@ def _views(r):
         return 0
 
 
+STUDY_FORMATS = ("stream_clip", "gameplay_clip", "comparison", "edit_montage", "news_talk")
+
+
 def fmt_of(r):
+    """The Researcher's format tag; Shorts tagged before `format` existed: a facecam = stream_clip."""
     try:
-        return (json.loads(r.get("features") or "{}") or {}).get("format") or ""
+        f = json.loads(r.get("features") or "{}") or {}
     except (ValueError, TypeError, AttributeError):
         return ""
+    if not isinstance(f, dict):
+        return ""
+    if f.get("format"):
+        return f["format"]
+    if f.get("facecam") is True or f.get("layout") == "split_screen_facecam":
+        return "stream_clip"
+    return ""
 
 
-def pick_new(research_rows, studied_ids, top_n=100, per_run=30):
-    """The top `top_n` Shorts by views (one per video), minus the ones already studied,
-    biggest first, at most `per_run`."""
+def pick_new(research_rows, studied_ids, top_n=100, per_run=30, formats=STUDY_FORMATS):
+    """The top `top_n` Shorts by views (one per video) of the formats we make, minus the ones already
+    studied, biggest first, at most `per_run`. 2 Dec: the top 5 by views included 2 real-life family
+    skits titled "GTA 6", so skits / other / not-yet-tagged Shorts are skipped."""
     best = {}
     for r in research_rows:
         vid, url = str(r.get("video_id") or ""), r.get("url")
+        if formats and fmt_of(r) not in formats:
+            continue
         if vid and url and _views(r) > _views(best.get(vid, {})):
             best[vid] = r
     top = sorted(best.values(), key=_views, reverse=True)[:top_n]
@@ -363,12 +377,19 @@ def sounds_from_styles(style_rows, now):
     score = number of Shorts x log10(their total views)."""
     agg = {}
     for r in style_rows:
-        song = str(r.get("song") or "").strip()
+        if r.get("source") == "gap":
+            continue
+        song, artist, src = str(r.get("song") or "").strip(), r.get("song_artist", ""), "auto"
+        if not song:   # Gemini's guess from listening (piece 5), ranked below YouTube's own data
+            song, artist = guess_song(r.get("music_guess"))
+            src = "gemini_guess"
         if not song:
             continue
-        k = song_key(song, r.get("song_artist", ""))
-        a = agg.setdefault(k, {"key": k, "song": song, "artist": r.get("song_artist", ""), "uses": 0,
+        k = song_key(song, artist)
+        a = agg.setdefault(k, {"key": k, "song": song, "artist": artist, "uses": 0, "source": src,
                                "total_views": 0, "example_url": r.get("url", ""), "_best": -1})
+        if src == "auto":
+            a["source"] = "auto"
         v = _views(r)
         a["uses"] += 1
         a["total_views"] += v
@@ -377,8 +398,8 @@ def sounds_from_styles(style_rows, now):
     out = []
     for a in agg.values():
         a.pop("_best")
-        a["score"] = round(a["uses"] * np.log10(1 + a["total_views"]), 1)
-        a["source"], a["updated_at"] = "auto", now
+        a["score"] = round(a["uses"] * np.log10(1 + a["total_views"]) * (1 if a["source"] == "auto" else 0.5), 1)
+        a["updated_at"] = now
         out.append(a)
     return sorted(out, key=lambda a: -a["score"])
 
@@ -393,7 +414,8 @@ def music_pick(sound_rows, clip_id, top=5):
             return 0.0
     rows = [r for r in sound_rows if str(r.get("song") or "").strip()]
     owner = [r for r in rows if r.get("source") == "owner"]
-    auto = sorted([r for r in rows if r.get("source") != "owner"], key=score, reverse=True)[:top]
+    auto = sorted([r for r in rows if r.get("source") != "owner"],
+                  key=lambda r: (r.get("source") == "auto", score(r)), reverse=True)[:top]
     pool = owner + auto
     if not pool:
         return ""
@@ -491,3 +513,208 @@ def measure(path, grid_dir=None, vid="clip"):
     if grid_dir:
         out["grids"] = " ".join(grids(path, grid_dir, vid, duration, payoff))
     return out
+
+
+# --- piece 5: speech, sound effects, Gemini style card, gap list ----------------------------------
+
+def speech_stats(words, duration):
+    """From Whisper words: how much is said, how fast, the first spoken line (words until the
+    first pause >= 0.5 s, max 12) and when speech starts."""
+    if not words:
+        return {"speech_words": 0, "words_per_s": 0.0, "first_line": "", "first_word_s": ""}
+    line = [words[0]["word"]]
+    for a, b in zip(words, words[1:]):
+        if b["start"] - a["end"] >= 0.5 or len(line) >= 12:
+            break
+        line.append(b["word"])
+    talk = max(0.1, min(duration, words[-1]["end"]) - words[0]["start"])
+    return {"speech_words": len(words), "words_per_s": round(len(words) / talk, 1),
+            "first_line": " ".join(line)[:120], "first_word_s": round(words[0]["start"], 2)}
+
+
+def sfx_from_hits(hits, words, pad=0.12):
+    """Sound hits that don't start a word = sound effects / impacts (not speech)."""
+    starts = [w["start"] for w in words or []]
+    return [h for h in hits if not any(abs(h - s) <= pad or w["start"] - pad <= h <= w["end"]
+                                       for s, w in zip(starts, words or []))]
+
+
+SKILL_KEYS = None
+
+
+def skill_keys():
+    global SKILL_KEYS
+    if SKILL_KEYS is None:
+        from lib.skills import SKILLS
+        SKILL_KEYS = list(SKILLS)
+    return SKILL_KEYS
+
+
+def card_schema():
+    s = lambda d: {"type": "STRING", "description": d}
+    return {"type": "OBJECT", "properties": {
+        "caption_style": {"type": "STRING", "enum": ["none", "word_by_word", "phrase", "sentence"]},
+        "caption_words": {"type": "INTEGER", "description": "words shown at once in a caption (0 = none)"},
+        "caption_position": {"type": "STRING", "enum": ["none", "top", "middle", "bottom"]},
+        "caption_look": s("font look, colours (hex if you can), outline / box, keyword colour"),
+        "caption_animation": s("how captions appear: pop, bounce, typewriter, fade, none"),
+        "hook_text": s("exact big text on screen in the first 2 s, '' if none"),
+        "hook_look": s("how that hook text looks and animates"),
+        "layout": {"type": "STRING", "enum": ["full_vertical", "blurred_background", "black_bars",
+                                               "split_screen_facecam", "other"]},
+        "effects": {"type": "ARRAY", "items": s("one visible effect with when it happens, e.g. 'zoom punch-in 1.2x on the crash at 6 s'")},
+        "sfx_types": {"type": "ARRAY", "items": {"type": "STRING", "enum": [
+            "impact", "whoosh", "riser", "record_scratch", "meme_sound", "ding", "boom", "bleep", "other"]}},
+        "music_type": {"type": "STRING", "enum": ["none", "phonk", "hype_edm", "trap_hiphop", "cinematic",
+                                                  "lofi_chill", "meme_song", "pop", "other"]},
+        "music_guess": s("song title - artist if you recognise the music, else ''"),
+        "tricks": {"type": "ARRAY", "items": {"type": "STRING", "enum": skill_keys()}},
+        "new_tricks": {"type": "ARRAY", "items": s("a visible editing trick NOT in the tricks list, 2-5 words")},
+        "why_it_works": s("one sentence: what in the editing keeps people watching"),
+    }, "required": ["caption_style", "layout", "tricks", "why_it_works"]}
+
+
+CARD_PROMPT = """You are studying how a viral GTA 6 YouTube Short is EDITED (not what happens in it).
+The images are frame grids of the Short: the first 2 seconds at 10 frames per second, the loudest
+moment (payoff) at 10 fps, and the whole Short at 2 fps (left to right, top to bottom).
+Measured numbers: {numbers}
+Transcript (Whisper): {transcript}
+Describe the editing exactly: captions (style, words at once, position, look, animation), the hook
+text and its look, layout, every visible effect with its time, the kinds of sound effects (the
+sound-effect times above are loud hits that are not speech), the music type and, only if you
+really recognise it, the song. `tricks`: every trick from the list the Short clearly uses;
+`new_tricks`: other visible tricks not in the list. Answer in JSON."""
+
+
+def card_numbers(row):
+    keys = ("duration_s", "cuts_per_10s", "cut_times", "zoom_times", "shakes", "freezes", "sfx_times",
+            "energy", "energy_shape", "ending", "payoff_s", "words_per_s")
+    return ", ".join(f"{k}={row.get(k)}" for k in keys if row.get(k) not in (None, ""))
+
+
+def card_fields(card):
+    """Flat Styles columns from a Gemini card."""
+    c = card or {}
+    return {"card": json.dumps(c, ensure_ascii=False)[:4000],
+            "caption_style": c.get("caption_style", ""), "caption_words": c.get("caption_words", ""),
+            "tricks": " ".join(c.get("tricks") or []), "new_tricks": " | ".join(c.get("new_tricks") or [])[:300],
+            "music_guess": str(c.get("music_guess") or "")[:100],
+            "card_summary": str(c.get("why_it_works") or "")[:300]}
+
+
+def guess_song(text):
+    """'Title - Artist' -> (title, artist)."""
+    text = (text or "").strip().strip('"')
+    if not text or text.lower() in ("none", "unknown", "n/a"):
+        return "", ""
+    for sep in (" - ", " – ", " — ", " by "):
+        if sep in text:
+            a, b = text.split(sep, 1)
+            return a.strip()[:80], b.strip()[:60]
+    return text[:80], ""
+
+
+def _wmedian(vals, weights):
+    pairs = sorted((v, w) for v, w in zip(vals, weights) if v is not None)
+    if not pairs:
+        return None
+    total, acc = sum(w for _, w in pairs), 0.0
+    for v, w in pairs:
+        acc += w
+        if acc >= total / 2:
+            return v
+    return pairs[-1][0]
+
+
+def _num(x):
+    try:
+        return float(x)
+    except (TypeError, ValueError):
+        return None
+
+
+NUMBERS = {   # key -> (name, how to read it from a Styles row)
+    "cuts_per_10s": ("cuts per 10 s", lambda r: _num(r.get("cuts_per_10s"))),
+    "zooms_per_10s": ("zooms per 10 s", lambda r: (_num(r.get("zooms")) or 0) * 10 / max(1, _num(r.get("duration_s")) or 1)),
+    "sfx_per_10s": ("sound effects per 10 s", lambda r: (_num(r.get("sfx_count")) or 0) * 10 / max(1, _num(r.get("duration_s")) or 1)
+                    if r.get("sfx_count") not in (None, "") else None),
+    "hook_energy": ("energy in the first 2 s (0-9)", lambda r: _num(r.get("hook_energy"))),
+    "words_per_s": ("words per second", lambda r: _num(r.get("words_per_s"))),
+    "duration_s": ("length (s)", lambda r: _num(r.get("duration_s"))),
+    "first_cut_s": ("first cut (s)", lambda r: _num(r.get("first_cut_s"))),
+}
+
+
+def gap_rows(style_rows, now, min_shorts=5, build_share=0.2, differ=1.5):
+    """Theirs (studied top Shorts, weighted by log views, per format) vs ours (our rendered clips)
+    -> Styles rows video_id 'gap:<format>:<key>', source 'gap'. status:
+       BUILD NEXT  a trick >= build_share of them use (weighted) that we can't do yet
+       NEW TRICK   a trick Gemini named outside our list, in >= 2 of their Shorts
+       HAVE IT     a trick >= build_share use that we can already do
+       DIFFERENT   a number where theirs and ours differ by >= differ x
+       SAME        a number within that range"""
+    from lib.skills import SKILLS
+    top = [r for r in style_rows if r.get("source") == "top" and str(r.get("status", "")).startswith("studied")]
+    ours = [r for r in style_rows if r.get("source") == "ours" and str(r.get("status", "")).startswith("studied")]
+    out = []
+    groups = {}
+    for r in top:
+        groups.setdefault(r.get("format") or "unknown", []).append(r)
+    for fmt, rows in sorted(groups.items()):
+        if len(rows) < min_shorts:
+            continue
+        w = [np.log10(10 + _views(r)) for r in rows]
+        carded = [(r, wi) for r, wi in zip(rows, w) if r.get("card")]
+        ctot = sum(wi for _, wi in carded)
+        if len(carded) >= min_shorts:
+            for key, (name, _, have) in SKILLS.items():
+                share = sum(wi for r, wi in carded if key in str(r.get("tricks", "")).split()) / ctot
+                if share >= build_share:
+                    out.append(_gap(fmt, key, f"{name}: {round(100 * share)}% of top {fmt} Shorts",
+                                    "HAVE IT" if have else "BUILD NEXT", share, len(carded), now))
+            names = {}
+            for r, _ in carded:
+                for t in {x.strip().lower() for x in str(r.get("new_tricks", "")).split("|") if x.strip()}:
+                    names[t] = names.get(t, 0) + 1
+            for t, n in sorted(names.items(), key=lambda x: -x[1])[:5]:
+                if n >= 2:
+                    out.append(_gap(fmt, "new:" + re.sub(r"[^a-z0-9]+", "_", t)[:30],
+                                    f"new trick '{t}': {n} of {len(carded)} top {fmt} Shorts", "NEW TRICK",
+                                    n / len(carded), len(carded), now))
+        for key, (name, get) in NUMBERS.items():
+            theirs = _wmedian([get(r) for r in rows], w)
+            mine = [v for v in (get(r) for r in ours) if v is not None]
+            if theirs is None:
+                continue
+            our = float(np.median(mine)) if mine else None
+            if our is None:
+                status, text = "NO DATA", f"{name}: theirs {theirs:.1f}, ours not measured yet"
+            else:
+                hi, lo = max(theirs, our), min(theirs, our)
+                status = "DIFFERENT" if (lo <= 0 and hi >= 0.5) or (lo > 0 and hi / lo >= differ) else "SAME"
+                text = f"{name}: theirs {theirs:.1f} vs ours {our:.1f}"
+            out.append(_gap(fmt, key, text, status, theirs, len(rows), now))
+        for key in ("ending", "energy_shape"):
+            vals = [(r.get(key), wi) for r, wi in zip(rows, w) if r.get(key)]
+            if vals:
+                best = max({v for v, _ in vals}, key=lambda v: sum(wi for x, wi in vals if x == v))
+                share = sum(wi for x, wi in vals if x == best) / sum(wi for _, wi in vals)
+                ourv = [r.get(key) for r in ours if r.get(key)]
+                our_best = max(set(ourv), key=ourv.count) if ourv else "not measured yet"
+                out.append(_gap(fmt, key, f"{key}: theirs mostly {best} ({round(100 * share)}%), ours mostly {our_best}",
+                                "SAME" if our_best == best else ("NO DATA" if not ourv else "DIFFERENT"), share, len(rows), now))
+    order = {"BUILD NEXT": 0, "NEW TRICK": 1, "DIFFERENT": 2, "HAVE IT": 3, "SAME": 4, "NO DATA": 5}
+    return sorted(out, key=lambda g: (order.get(g["status"], 9), g["format"]))
+
+
+def _gap(fmt, key, text, status, value, n, now):
+    return {"video_id": f"gap:{fmt}:{key}", "source": "gap", "format": fmt, "title": text,
+            "views": round(float(value), 2), "status": status, "cuts": n, "studied_at": now}
+
+
+def ours_to_study(batch_rows, studied_ids, limit=10):
+    """Our rendered clips still in Drive, not studied yet, newest first."""
+    rows = [r for r in batch_rows if r.get("render_status") == "done" and r.get("output_path")
+            and str(r.get("batch_id")) not in studied_ids]
+    rows.sort(key=lambda r: str(r.get("batch_id")), reverse=True)
+    return rows[:limit]

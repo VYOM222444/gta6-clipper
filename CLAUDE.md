@@ -1117,4 +1117,44 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   loudest moment) / still_end / runs_on + end_after_payoff_s + payoff_s. New Styles columns at the end.
   Checked on synthetic clips + 2 reference Shorts (the Kai Cenat one: loop, confirmed by its first/last
   frames). 305 tests.
+- 2026-12-02 (health check): all runs green except the Tracker of 01:05 UTC: its posts-stats step crashed with
+  a raw `http.client.RemoteDisconnected` (YouTube closed the connection while answering channels?forHandle=,
+  the lib/youtube.py gap noted on 30 Nov) and, as "Save snapshots to repo" came after that step, the run's 108
+  snapshots never reached data/snapshots.csv (next run's velocities span 12 h; 13 new videos got their label 6 h
+  late). Fix: `lib/youtube._http_get`: no answer (URLError, timeout, connection dropped while reading) =
+  `NetworkError` (a YouTubeError, never a raw exception); `_call` tries once more after 5 s when the run budget
+  has room (the retry is counted, a note is printed). `log_posts.discover`: a channel whose lookup fails is
+  skipped with a note, the other channels and every post's numbers still refresh (QuotaExceeded still stops
+  the step). tracker.yml: snapshots are committed right after the Tracker step, before the posts-stats step.
+  Day: chain 4/4 + 2 live-mode chains; Researcher 350/350 (deep chain 03:41-04:14 UTC; GitHub delivered 1 of 7
+  deep crons, and the 11:23 UTC fresh cron not at all); Decider 1 Dec = 25 clips; Watcher 9 moments (all ready,
+  trick_fit filled) with 5 of its 45 Gemini calls: supply is still the limit (Signals found 3 windows in 24 h;
+  13 ready moments <= 48 h old for the 2 Dec batch). Batches of 30 Nov + 1 Dec not rendered, last post 29 Nov.
+  Alert: emoji / sticker pop-ups (#3 viral for stream clips; only 7 rising stream clips in 72 h, 3 use it;
+  `since` restarted 2 Dec because the 02:08 run judged on 7-day data and had no alert). 315 tests.
+- 2026-12-02 (Style Learner first real run, 5 Shorts): worked after one runtime restart (first try hit YouTube's
+  bot check). 2 of the 5 top-by-views "GTA 6" Shorts were real-life Indian family skits ("Kanjoos Dad X GTA 6"),
+  no gameplay. Fix: `styles.pick_new` studies only `style_learner.formats` (stream_clip, gameplay_clip,
+  comparison, edit_montage, news_talk; Shorts tagged before `format` existed: facecam = stream_clip); skits,
+  other and untagged Shorts skipped. Sounds: 0 songs (YouTube gives no track data for these Shorts): MUSIC IDEA
+  needs the owner's own songs (Sounds tab, source = owner) for now. Notebook cell 6 now runs on its own after
+  cells 1-4 (it crashed with "No module named agents" when cell 5 was skipped).
+- 2026-12-02 (Style Learner piece 5, owner's answers: Whisper large-v3, 30 Gemini calls/day, music guess on):
+  per studied Short: Whisper words (`style_learner.whisper_model`, render_batch.Transcriber, GPU if there) ->
+  speech_words, words_per_s, first_line (until the first 0.5 s pause, max 12 words), first_word_s; sound
+  effects = sound hits that don't start a word (sfx_count / sfx_times). Gemini style card (1 Flash-Lite call,
+  `style_learner.gemini` budget 30/day, counter in Drive `_styles/gemini_usage.json`, Colab secret
+  GEMINI_API_KEY; without it the cards are skipped): hook + payoff + whole-clip grids (MEDIUM resolution, so
+  text is readable) + numbers + transcript -> caption style / words / position / look / animation, hook text +
+  look, layout, effects with times, sound-effect types, music type + `music_guess`, `tricks` (lib/skills keys)
+  + `new_tricks`, why_it_works -> Styles columns (full JSON in `card`). Music guesses go to the Sounds tab as
+  source gemini_guess at half score, below YouTube-confirmed songs. Our own rendered clips still in Drive
+  (Batch output_path, newest first, `ours_per_run` 10) are measured + transcribed the same way (source = ours,
+  no card). Gap list = Styles rows `gap:<format>:<key>` (source gap; title = text, status, views = share /
+  value, cuts = number of Shorts): per format with >= 5 studied Shorts, views-weighted (log10): tricks used by
+  >= 20% -> BUILD NEXT (lib/skills have=False) / HAVE IT; Gemini's new tricks in >= 2 Shorts -> NEW TRICK;
+  numbers (cuts/10 s, zooms/10 s, sound effects/10 s, hook energy, words/s, length, first cut) theirs
+  (weighted median) vs ours (median) -> DIFFERENT at >= 1.5x else SAME (NO DATA before ours are measured);
+  most common ending / energy shape theirs vs ours. The Colab log prints the top gaps. `lib/gemini.generate_json`
+  takes `media_resolution` (default LOW as before). 314 tests.
 
