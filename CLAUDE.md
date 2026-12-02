@@ -1172,6 +1172,17 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   game's button icons), so the emoji share is overstated. 5 of those 7 cards describe captions with YELLOW keyword
   highlights (our style has keyword colour off). Song reader: junk like "TikTok:", "original sound", links and
   @names are no longer taken as songs (`styles.clean_song`). 326 tests.
+- 2026-12-02 (owner rule: ask as many questions as possible before building anything; transcripts + yellow
+  keyword): (1) the Style Learner saves each Short's (and our clip's) full Whisper transcript as
+  `_styles/<date>/<id>.transcript.txt` (title, url, words with times 8 per line, then plain text;
+  `styles.transcript_text`), so Claude can read what they say in chat. (2) Owner: one YELLOW keyword (#FFD60A)
+  in the captions of every clip on all brands, beating the Researcher's data (which said off): new
+  `settings.render.style_force` {caption_keyword_color: true, keyword_color: "FFD60A"} applied in
+  `render_batch.prepare_style` (log: "forced in settings.render.style_force (owner)"); render.build_ass uses
+  style keyword_color before the brand accent. Keyword = the strongest word (numbers, long words, CAPS, "!");
+  weak chunks stay white; word_by_word captions have none. Checked with libass on a test frame. Next (owner's
+  answers): comment miner (daily on GitHub, ~150 videos: our posts, top Shorts, source videos; counting + 1
+  Gemini summary/day -> Comments tab).
 - 2026-12-02 (sticker pop-ups skill, OFF until tested): checked all 7 Shorts the Style Learner tagged for emoji /
   stickers by their grids: GTA VI logo popping in 4/7, label pills with emoji ("13 Years??", "Zameen ke Andar 😭")
   1/7, emoji at the end of the top text 2/7, red arrow at a door 1/7, "?" sticker 1/7, free-flying emoji 0/7,
