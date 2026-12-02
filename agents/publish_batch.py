@@ -116,6 +116,7 @@ def build_rows(batch, moments_by_id, batch_rows, settings, rules):
             "approved": auto, "fetch_status": "", "render_status": "",
             "ig_caption": clip.get("ig_caption") or default_ig_caption(clip, rules),
             "hook_emoji": str(m.get("hook_emoji") or ""), "stickers": str(m.get("stickers") or ""),
+            "logo": str(m.get("logo") or ""),
         })
     return good, bad
 

@@ -310,6 +310,15 @@ def cut_dead_air(src, work, row, audio, payoff, ecfg, has_audio, words=None):
     return tight, (cuts, removed), edits.shift_words(words or [], keep)
 
 
+LOGOS = {"full": "gta6_logo.png", "vi": "gta6_logo_vi.png"}
+
+
+def logo_file(cfg, row):
+    """The Watcher's logo pick for this clip -> Drive assets file (None = no logo: 'none', old rows)."""
+    name = LOGOS.get(str(row.get("logo") or "").strip().lower())
+    return Path(cfg["output_dir"]) / "assets" / name if name else None
+
+
 def add_stickers(tmp, row, cfg, tpl, w, h, style, plan, rf, end, work):
     """Skill 'stickers' (OFF until tested): label pills, '?', arrows (Watcher's times + spots), one emoji
     after the hook, the GTA VI logo (Drive assets/gta6_logo.png) -> one overlay pass. Returns tags."""
@@ -329,7 +338,7 @@ def add_stickers(tmp, row, cfg, tpl, w, h, style, plan, rf, end, work):
     items, tags = sticker_fx.build(
         row, work, cfg["fonts_dir"], tpl["accent"], end, row.get("start_s", 0), tpl.get("layout", "blur"), w, h,
         fg_h, top, (rf or {}).get("path"), row.get("_deadair_keep"), hook_xy, hook_t, size,
-        Path(cfg["output_dir"]) / "assets" / "gta6_logo.png")
+        logo_file(cfg, row))
     cmd = sticker_fx.cmd(tmp, work / f"{row['batch_id']}.stk.mp4", items)
     if not cmd:
         return []
