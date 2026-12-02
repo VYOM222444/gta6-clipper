@@ -743,3 +743,21 @@ def ours_to_study(batch_rows, studied_ids, limit=10):
             and str(r.get("batch_id")) not in studied_ids]
     rows.sort(key=lambda r: str(r.get("batch_id")), reverse=True)
     return rows[:limit]
+
+
+def transcript_text(words, title="", url=""):
+    """What a Short says, for Claude to read in chat: words with times, then the plain text."""
+    head = "\n".join(x for x in (title, url) if x)
+    if not words:
+        return (head + "\n\n" if head else "") + "(no speech)\n"
+    timed, line = [], []
+    for w in words:
+        line.append(f"[{w['start']:.1f}] {w['word']}")
+        if len(line) == 8:
+            timed.append(" ".join(line))
+            line = []
+    if line:
+        timed.append(" ".join(line))
+    plain = " ".join(w["word"] for w in words)
+    return (head + "\n\n" if head else "") + "WORDS WITH TIMES (s):\n" + "\n".join(timed) + \
+        "\n\nPLAIN TEXT:\n" + plain + "\n"

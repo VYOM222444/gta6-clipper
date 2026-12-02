@@ -228,6 +228,11 @@
       "boom_volume": 0.9,
       "ding_volume": 0.6
     },
+    "style_force": {
+      "_note": "Owner's choices that beat the Researcher's winners data (2 Dec: one yellow keyword in captions on every clip, like 5 of 7 top Shorts the Style Learner studied).",
+      "caption_keyword_color": true,
+      "keyword_color": "FFD60A"
+    },
     "style_defaults": {
       "_note": "Used until the Researcher has enough analysed winners; then Playbook style.* rows decide (lib/style.py).",
       "title_label": false,

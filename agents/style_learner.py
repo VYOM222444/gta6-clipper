@@ -109,14 +109,22 @@ def style_card(gem, row, folder, words):
         return None
 
 
-def add_speech(row, path, helpers, hits):
-    """Whisper words -> speech stats + sound effects (hits that don't start a word)."""
+def add_speech(row, path, helpers, hits, folder=None):
+    """Whisper words -> speech stats + sound effects (hits that don't start a word) + the full
+    transcript saved as <id>.transcript.txt next to the grids (so Claude can read it in chat)."""
     words = helpers.words(path)
     if words is None:
         return None
     row.update(styles.speech_stats(words, float(row.get("duration_s") or 0)))
     sfx = styles.sfx_from_hits(hits, words)
     row["sfx_count"], row["sfx_times"] = len(sfx), " ".join(str(t) for t in sfx[:20])
+    if folder:
+        try:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            (Path(folder) / f"{row['video_id']}.transcript.txt").write_text(
+                styles.transcript_text(words, row.get("title", ""), row.get("url", "")), encoding="utf-8")
+        except OSError as e:
+            print(f"  note: transcript not saved ({str(e)[:80]})")
     return words
 
 
@@ -149,7 +157,7 @@ def study(r, folder, js=None, now=None, helpers=None):
             row["status"] = "measure_failed: " + str(e)[:100]
             return row, ""
         if helpers:
-            words = add_speech(row, path, helpers, _hits(row))
+            words = add_speech(row, path, helpers, _hits(row), folder)
             gem = helpers.gemini()
             card = style_card(gem, row, folder, words) if gem else None
             if card:
@@ -169,7 +177,7 @@ def study_ours(b, folder, helpers, now):
         row.update(styles.measure(path, folder, row["video_id"]))
         row["status"] = "studied"
         if helpers:
-            add_speech(row, path, helpers, _hits(row))
+            add_speech(row, path, helpers, _hits(row), folder)
     except Exception as e:
         row["status"] = "measure_failed: " + str(e)[:100]
     return row

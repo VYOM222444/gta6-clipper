@@ -230,6 +230,9 @@ def read_playbook():
 def prepare_style(cfg, rows):
     """The clip style winners use (Playbook style.* rows, written by the Researcher)."""
     st, why, _ = clip_style.from_playbook(rows, cfg.get("style_defaults") or {})
+    for k, v in (cfg.get("style_force") or {}).items():   # owner's choices beat the winners' data
+        if not k.startswith("_"):
+            st[k], why[k] = v, "forced in settings.render.style_force (owner)"
     print("Style (from winners):")
     for k in ("captions", "caption_position", "caption_keyword_color", "hook_text", "title_label", "layout"):
         print(f"  {k} = {st.get(k)}  <- {why.get(k, 'default')[:120]}")
