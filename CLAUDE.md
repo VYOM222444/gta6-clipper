@@ -1163,4 +1163,12 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   with ours (the only format with 5 studied Shorts). Fix: gap_rows uses only `style_learner.formats` and adds
   an `all` group (every studied Short of those formats) so comparisons start before one format has 5; gap rows
   no longer produced are marked status OLD (`styles.stale_gaps`), not deleted. 325 tests.
+- 2026-12-02 (Style Learner, 13 Shorts on GPU): first real gap list (all group): BUILD NEXT emoji / sticker pop-ups
+  (41% of top Shorts, 57% of gameplay clips), fast cuts (29%); DIFFERENT: length theirs 32 s vs ours 15 s, first cut
+  2.1 vs 3.3 s, sound effects/10 s ours 0.0 (to check on newer clips). Checked 2 of the 7 "emoji" Shorts by their
+  grids: 6kL_SHjZ6YI really has pop-up graphics (GTA VI logo with sparkles, a big "?" sticker, bold name labels,
+  numbered panels); T8FzQ5cW-94 has none (one-word bold italic captions mid-screen; Gemini probably counted the
+  game's button icons), so the emoji share is overstated. 5 of those 7 cards describe captions with YELLOW keyword
+  highlights (our style has keyword colour off). Song reader: junk like "TikTok:", "original sound", links and
+  @names are no longer taken as songs (`styles.clean_song`). 326 tests.
 
