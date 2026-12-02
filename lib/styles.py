@@ -355,7 +355,7 @@ def song_from_info(info):
     if isinstance(artist, list):
         artist = ", ".join(a for a in artist if a)
     if track:
-        return track[:80], str(artist).strip()[:60]
+        return clean_song(track[:80], str(artist).strip()[:60])
     m = SONG_LINE.search(info.get("description") or "")
     if m:
         text = re.sub(r"https?://\S+|#\S+", "", m.group(1)).strip(" -–—|")
@@ -363,9 +363,21 @@ def song_from_info(info):
             for sep in (" - ", " – ", " — ", " by "):
                 if sep in text:
                     a, b = text.split(sep, 1)
-                    return a.strip()[:80], b.strip()[:60]
-            return text[:80], ""
+                    return clean_song(a.strip()[:80], b.strip()[:60])
+            return clean_song(text[:80])
     return "", ""
+
+
+JUNK_SONG = re.compile(r"(?i)^(tiktok|instagram|youtube|spotify|apple music|soundcloud|original sound|"
+                       r"original audio|link|in bio|none|unknown|n/?a)\b|[:@]$|https?://")
+
+
+def clean_song(song, artist=""):
+    """('', '') for things that aren't a song name: 'TikTok:', 'original sound', a link, '@user'."""
+    song, artist = (song or "").strip(), (artist or "").strip()
+    if not song or JUNK_SONG.search(song) or song.startswith("@"):
+        return "", ""
+    return song, artist
 
 
 def song_key(song, artist):
@@ -379,7 +391,8 @@ def sounds_from_styles(style_rows, now):
     for r in style_rows:
         if r.get("source") == "gap":
             continue
-        song, artist, src = str(r.get("song") or "").strip(), r.get("song_artist", ""), "auto"
+        song, artist = clean_song(str(r.get("song") or ""), r.get("song_artist", ""))
+        src = "auto"
         if not song:   # Gemini's guess from listening (piece 5), ranked below YouTube's own data
             song, artist = guess_song(r.get("music_guess"))
             src = "gemini_guess"
@@ -610,8 +623,8 @@ def guess_song(text):
     for sep in (" - ", " – ", " — ", " by "):
         if sep in text:
             a, b = text.split(sep, 1)
-            return a.strip()[:80], b.strip()[:60]
-    return text[:80], ""
+            return clean_song(a.strip()[:80], b.strip()[:60])
+    return clean_song(text[:80])
 
 
 def _wmedian(vals, weights):

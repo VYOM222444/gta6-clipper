@@ -307,3 +307,11 @@ def test_gap_rows_skip_skits_and_mark_old():
                              {"video_id": "gap:stream_clip:x", "status": "SAME"}, {"video_id": "abc"}],
                             [{"video_id": "gap:stream_clip:x"}], "now")
     assert old == [{"video_id": "gap:skit_irl:duration_s", "status": "OLD", "studied_at": "now"}]
+
+
+def test_junk_song_names_skipped():
+    assert styles.song_from_info({"description": "Music: TikTok: @someone"}) == ("", "")
+    assert styles.song_from_info({"description": "♪ original sound - creator"}) == ("", "")
+    assert styles.guess_song("Spotify:") == ("", "")
+    assert styles.sounds_from_styles([{"song": "TikTok:", "views": "5"}], "now") == []
+    assert styles.song_from_info({"description": "Song: LOVE ME NOT (Ultra Slowed)"}) == ("LOVE ME NOT (Ultra Slowed)", "")
