@@ -31,13 +31,8 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
         run: python -m agents.tracker
-      - name: Refresh YouTube numbers of our own posts
-        if: always()
-        env:
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          META_TOKENS_JSON: ${{ secrets.META_TOKENS_JSON }}   # Instagram + Facebook numbers
-        run: python -m agents.log_posts stats
+      # Saved right after the snapshots: a failure in the posts-stats step below must not drop them
+      # (2 Dec 01:06 UTC: it crashed and that run's 108 snapshots never reached snapshots.csv).
       - name: Save snapshots to repo
         run: |
           git config user.name "github-actions[bot]"
@@ -53,6 +48,13 @@ jobs:
             sleep 5
           done
           exit 1
+      - name: Refresh YouTube numbers of our own posts
+        if: always()
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          META_TOKENS_JSON: ${{ secrets.META_TOKENS_JSON }}   # Instagram + Facebook numbers
+        run: python -m agents.log_posts stats
       - name: Start Social post (Instagram + Facebook)
         if: always()
         env:

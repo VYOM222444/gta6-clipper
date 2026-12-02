@@ -1117,4 +1117,19 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   loudest moment) / still_end / runs_on + end_after_payoff_s + payoff_s. New Styles columns at the end.
   Checked on synthetic clips + 2 reference Shorts (the Kai Cenat one: loop, confirmed by its first/last
   frames). 305 tests.
+- 2026-12-02 (health check): all runs green except the Tracker of 01:05 UTC: its posts-stats step crashed with
+  a raw `http.client.RemoteDisconnected` (YouTube closed the connection while answering channels?forHandle=,
+  the lib/youtube.py gap noted on 30 Nov) and, as "Save snapshots to repo" came after that step, the run's 108
+  snapshots never reached data/snapshots.csv (next run's velocities span 12 h; 13 new videos got their label 6 h
+  late). Fix: `lib/youtube._http_get`: no answer (URLError, timeout, connection dropped while reading) =
+  `NetworkError` (a YouTubeError, never a raw exception); `_call` tries once more after 5 s when the run budget
+  has room (the retry is counted, a note is printed). `log_posts.discover`: a channel whose lookup fails is
+  skipped with a note, the other channels and every post's numbers still refresh (QuotaExceeded still stops
+  the step). tracker.yml: snapshots are committed right after the Tracker step, before the posts-stats step.
+  Day: chain 4/4 + 2 live-mode chains; Researcher 350/350 (deep chain 03:41-04:14 UTC; GitHub delivered 1 of 7
+  deep crons, and the 11:23 UTC fresh cron not at all); Decider 1 Dec = 25 clips; Watcher 9 moments (all ready,
+  trick_fit filled) with 5 of its 45 Gemini calls: supply is still the limit (Signals found 3 windows in 24 h;
+  13 ready moments <= 48 h old for the 2 Dec batch). Batches of 30 Nov + 1 Dec not rendered, last post 29 Nov.
+  Alert: emoji / sticker pop-ups (#3 viral for stream clips; only 7 rising stream clips in 72 h, 3 use it;
+  `since` restarted 2 Dec because the 02:08 run judged on 7-day data and had no alert). 315 tests.
 
