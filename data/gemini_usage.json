@@ -1,8 +1,4 @@
 {
-  "2026-11-18": {
-    "watcher": 6,
-    "watcher:gemini-flash-lite-latest": 22
-  },
   "2026-11-19": {
     "watcher": 12,
     "watcher:gemini-flash-lite-latest": 2
@@ -54,5 +50,9 @@
   "2026-12-01": {
     "watcher": 1,
     "watcher:gemini-flash-lite-latest": 4
+  },
+  "2026-12-02": {
+    "watcher": 0,
+    "watcher:gemini-flash-lite-latest": 2
   }
 }
