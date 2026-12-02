@@ -160,7 +160,8 @@
     "fonts": {
       "Anton": "https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf",
       "Poppins": "https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Bold.ttf",
-      "Noto Sans Devanagari": "https://github.com/google/fonts/raw/main/ofl/notosansdevanagari/NotoSansDevanagari%5Bwdth,wght%5D.ttf"
+      "Noto Sans Devanagari": "https://github.com/google/fonts/raw/main/ofl/notosansdevanagari/NotoSansDevanagari%5Bwdth,wght%5D.ttf",
+      "Noto Color Emoji": "https://github.com/googlefonts/noto-emoji/raw/main/fonts/NotoColorEmoji.ttf"
     },
     "max_clips_per_run": 10,
     "edits": {
@@ -190,7 +191,8 @@
         "memesfx": 0.0,
         "bleep": 0.0,
         "centrelock": 0.0,
-        "oneword": 0.0
+        "oneword": 0.0,
+        "stickers": 0.0
       },
       "_experiments_note": "Skills under test: each goes on this share of clips at random (stable per clip); template_version tags (shake/freeze) let the Analyst compare our own posts with vs without.",
       "shake_seconds": 0.4,
