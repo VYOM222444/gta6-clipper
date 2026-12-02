@@ -17,6 +17,7 @@ candidate's status becomes watched. Daily call budget: config/settings.json -> g
 
 Run:  python -m agents.watcher   (needs GEMINI_API_KEY, GOOGLE_SERVICE_ACCOUNT_JSON)
 """
+import json
 import math
 import sys
 import time
@@ -65,6 +66,16 @@ SCHEMA = {
             "gta_on_screen": {"type": "BOOLEAN"},
             "gore_or_sexual": {"type": "BOOLEAN"},
             "spoiler": {"type": "BOOLEAN"},
+            # sticker pop-ups (2 Dec, owner): up to 3, timed like start/end; the Renderer uses them only
+            # when the 'stickers' skill is on
+            "hook_emoji": {"type": "STRING"},
+            "stickers": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+                "at": {"type": "NUMBER"},
+                "kind": {"type": "STRING", "enum": ["label", "question", "arrow"]},
+                "text": {"type": "STRING"},
+                "x": {"type": "NUMBER"},
+                "y": {"type": "NUMBER"},
+            }, "required": ["at", "kind"]}},
         },
         "required": ["segment", "start", "end", "what_happens", "content_type",
                      "quality", "standalone", "has_promo"],
@@ -188,6 +199,14 @@ Score each moment 1-10 on what a Short must contain (Kallaway's checklist; be st
 Flags (true/false): `is_cutscene` (a scripted story cutscene, not the player playing), `gta_on_screen`
 (GTA 6 footage is on screen for most of the clip), `gore_or_sexual` (gore, or a sexualised focus on a body),
 `spoiler` (reveals story events or the ending).
+Pop-up stickers like top GTA 6 Shorts use (0-3 per moment, only where they really add something):
+`stickers`: each has `at` (seconds, timed exactly like `start`/`end`, inside the moment), `kind` and:
+- label: a short bold pill on a key beat, 1-4 words, may end with ONE fitting emoji, e.g. "13 Years??",
+  "Glitch Machine", "Zameen ke Andar 😭"; if the speech is Hindi write it in Hinglish (Roman letters)
+- question: a big "?" when something confusing or "wait, what?" happens (no text)
+- arrow: points at one specific thing the viewer must notice (no text)
+`x`, `y`: where that thing is on the frame (0-1 from the left / top), for every kind.
+`hook_emoji`: ONE emoji that fits the hook text (e.g. 🤯 😂 😭 💀 🔥), or "".
 If nothing is worth clipping, return an empty list."""
 
 
@@ -204,6 +223,26 @@ def to_absolute(m, windows):
     if s > seg_len + 5 and ws - 5 <= s <= we + 5:  # model answered in absolute time
         return s, e
     return ws + s, ws + e
+
+
+def stickers_json(m, windows, start, end, limit=3):
+    """The moment's stickers with times in seconds of the ORIGINAL video (like start_s), inside the
+    clip, max `limit` -> JSON for Moments.stickers ('' when none)."""
+    out = []
+    for st in (m.get("stickers") or [])[:6]:
+        if not isinstance(st, dict) or st.get("kind") not in ("label", "question", "arrow"):
+            continue
+        span = to_absolute({"segment": m.get("segment", 0), "start": st.get("at"), "end": st.get("at")}, windows)
+        if not span or not start <= span[0] <= end:
+            continue
+        if st["kind"] == "label" and not str(st.get("text") or "").strip():
+            continue
+        out.append({"t": round(span[0], 1), "kind": st["kind"], "text": str(st.get("text") or "").strip()[:40],
+                    "x": round(min(max(_f(st.get("x"), 0.5), 0), 1), 3),
+                    "y": round(min(max(_f(st.get("y"), 0.5), 0), 1), 3)})
+        if len(out) >= limit:
+            break
+    return json.dumps(out, ensure_ascii=False) if out else ""
 
 
 def clip_range(content_type, rules):
@@ -318,6 +357,8 @@ def moments_from_answer(answer, job, used, block_ids, rules, now):
             "trick_fit": _fit(m.get("trick_fit")) if rules.get("viral_tricks") else "",
             "fit_note": (m.get("fit_note") or "")[:200] if rules.get("viral_tricks") else "",
             "kallaway": kallaway_score(m), "warnings": warnings(m),
+            "hook_emoji": str(m.get("hook_emoji") or "").strip()[:8],
+            "stickers": stickers_json(m, windows, start, end),
         })
     used.update((vid, a) for a, _ in mine)   # later calls in this run skip these spots
     return rows

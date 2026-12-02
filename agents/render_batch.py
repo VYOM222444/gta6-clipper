@@ -32,6 +32,7 @@ from lib import hinglish, reframe
 from lib import style as clip_style
 from lib import edits, render, sheets
 from lib.styles import music_pick
+from lib import stickers as sticker_fx
 from lib.config import load_rules, load_settings
 from lib.schema import TABS
 
@@ -302,7 +303,40 @@ def cut_dead_air(src, work, row, audio, payoff, ecfg, has_audio, words=None):
     cuts = len(keep) - 1 + (1 if keep[0][0] > 0 else 0)
     removed = round(len(audio) / edits.SR - sum(b - a for a, b in keep), 1)
     print(f"  {row['batch_id']}: dead air cut: {cuts} gap(s), {removed} s removed")
+    row["_deadair_keep"] = keep   # sticker times are moved onto the cut clip the same way as words
     return tight, (cuts, removed), edits.shift_words(words or [], keep)
+
+
+def add_stickers(tmp, row, cfg, tpl, w, h, style, plan, rf, end, work):
+    """Skill 'stickers' (OFF until tested): label pills, '?', arrows (Watcher's times + spots), one emoji
+    after the hook, the GTA VI logo (Drive assets/gta6_logo.png) -> one overlay pass. Returns tags."""
+    st = dict(render.DEFAULT_STYLE, **(style or {}))
+    hook_xy, hook_t, size = None, (0.0, 2.5), 96
+    if row.get("hook_text") and st.get("hook_text"):
+        hk = tpl["hook"]
+        text = str(row["hook_text"]).upper()
+        fs = render.fit_size(text, hk["size"], 980, 0.5)
+        tw = sticker_fx.text_width(text, cfg["fonts_dir"], fs)
+        hy = render.hook_pos(tpl, w, h, style)
+        size = round(fs * 0.9)
+        x = render.W / 2 + tw / 2 + 10
+        hook_xy = (x, hy) if x + size < render.W - 20 else (render.W / 2 - size / 2, hy + fs)
+        hook_t = (0.0, end if plan and plan.get("loop") else min(hk["seconds"], end))
+    _, fg_h, top = render.layout_boxes(w, h, tpl)
+    items, tags = sticker_fx.build(
+        row, work, cfg["fonts_dir"], tpl["accent"], end, row.get("start_s", 0), tpl.get("layout", "blur"), w, h,
+        fg_h, top, (rf or {}).get("path"), row.get("_deadair_keep"), hook_xy, hook_t, size,
+        Path(cfg["output_dir"]) / "assets" / "gta6_logo.png")
+    cmd = sticker_fx.cmd(tmp, work / f"{row['batch_id']}.stk.mp4", items)
+    if not cmd:
+        return []
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        print(f"  note: stickers skipped ({p.stderr.strip()[-120:]})")
+        return []
+    shutil.move(str(work / f"{row['batch_id']}.stk.mp4"), str(tmp))
+    print(f"  {row['batch_id']}: stickers: {', '.join(tags)}")
+    return ["stk" + str(len(tags))] if tags else []
 
 
 def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, test=None):
@@ -441,6 +475,11 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
                 print(f"  note: bleep skipped ({pb.stderr.strip()[-100:]})")
     if rf_one:
         edit_tags.append("oneword")
+    if flags.get("stickers"):
+        try:
+            edit_tags += add_stickers(tmp, row, cfg, tpl, w, h, style, plan, rf, end, work)
+        except Exception as e:   # never lose a clip over a sticker
+            print(f"  note: stickers skipped ({str(e)[:120]})")
     if plan:
         plan["freeze_box"] = render.freeze_box(tpl, w, h, style, bool(row.get("hook_text")))
         impact = ecfg.get(f"{plan['payoff_sfx']}_path") if plan.get("payoff_sfx") else None
@@ -488,7 +527,7 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
 
 SKILL_TESTS = "_skill_tests"
 TESTABLE = ("deadair", "memesfx", "shake", "freeze", "loop", "zoom", "impact", "whoosh", "replay",
-            "end_after_payoff", "bleep", "centrelock", "oneword")
+            "end_after_payoff", "bleep", "centrelock", "oneword", "stickers")
 
 
 def test_rows(rows, limit):

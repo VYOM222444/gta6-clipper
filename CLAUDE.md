@@ -232,6 +232,7 @@ lib/experiments.py          # our posts with vs without each skill -> Playbook e
 LiveChat tab                # live chat reactions per 10 s, written by Apps Script pollLive  [Live]
 lib/styles.py               # Style Learner measurements: cuts, zoom, shake, freeze, sound hits, frame grids [SL]
 agents/style_learner.py     # Colab: top Shorts not yet studied -> Styles tab + Drive _styles/<date>/ grids [SL]
+lib/stickers.py             # skill 'stickers': label pills, '?', arrows, hook emoji, GTA VI logo (Pillow + ffmpeg overlay) [STK]
 tests/                              # pytest; tests/fakes.py = in-memory sheet fakes      [S1]
 ```
 
@@ -1171,4 +1172,25 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   game's button icons), so the emoji share is overstated. 5 of those 7 cards describe captions with YELLOW keyword
   highlights (our style has keyword colour off). Song reader: junk like "TikTok:", "original sound", links and
   @names are no longer taken as songs (`styles.clean_song`). 326 tests.
+- 2026-12-02 (sticker pop-ups skill, OFF until tested): checked all 7 Shorts the Style Learner tagged for emoji /
+  stickers by their grids: GTA VI logo popping in 4/7, label pills with emoji ("13 Years??", "Zameen ke Andar 😭")
+  1/7, emoji at the end of the top text 2/7, red arrow at a door 1/7, "?" sticker 1/7, free-flying emoji 0/7,
+  nothing 3/7. Owner's answers: emoji inside text; pills in the brand accent; the REAL GTA VI logo (owner uploads
+  Drive `GTA6 Clipper/assets/gta6_logo.png`, transparent PNG; no file -> no logo) popping in at the start ~2 s;
+  arrows yes; 1-3 stickers + the logo; Hinglish labels for Hindi clips; the Watcher (it sees the video) gives
+  times + spots. Watcher schema + prompt: `hook_emoji` + `stickers` [{at, kind label|question|arrow, text, x, y}]
+  -> Moments `hook_emoji` / `stickers` (JSON, times in seconds of the ORIGINAL video like start_s, inside the
+  clip, max 3; `watcher.stickers_json`) -> publish_batch copies them to Batch (new columns at the end). Only
+  moments found from now on have them. Renderer, skill `stickers` (experiments 0.0; USE_SKILLS / TEST_SKILLS
+  "stickers"): `render_batch.add_stickers` after the main render + bleep, before pass 2: `lib/stickers.py`
+  plans them in clip time (minus start_s, through the dead-air keep spans `row["_deadair_keep"]`, >= 0.3 s in,
+  >= 0.6 s before the end, no overlap, label 1.6 s / ? 1.2 s / arrow 1.4 s), maps x,y onto the canvas (blur band /
+  split band / fill crop following the reframe path; an arrow whose target is cropped away is dropped), draws
+  PNGs with Pillow (pill = accent rounded box + white Anton + colour emoji from Noto Color Emoji, now in
+  settings.render.fonts so cell 3 downloads it; yellow "?" with black outline; red arrow pointing down, tip on the
+  target), pops each in at 72% -> 108% -> 100% (three overlays, basic ffmpeg filters), hook emoji right after the
+  hook text (width = Pillow width x size / (ascent + descent), libass's sizing) for as long as the hook shows, logo
+  340 px wide above the hook 0.2-2.2 s. One ffmpeg overlay pass; any failure -> clip kept without stickers. Tag
+  stk<N>. Checked with real renders (blur + fill layouts, Neon Wanted pink pill, all 5 kinds) on a test pattern
+  with a placeholder logo. 335 tests.
 
