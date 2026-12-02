@@ -26,7 +26,7 @@ TABS = {
         "reason", "content_type", "style_tags", "suggested_brand", "has_promo",
         "gate_status", "created_at", "quality", "standalone", "hook_idea", "title",
         "channel_title", "url", "watched_at", "saturation", "gate_note", "trick_fit", "fit_note",
-        "kallaway", "warnings", "hook_emoji", "stickers",
+        "kallaway", "warnings", "hook_emoji", "stickers", "logo",
     ],
     # Human-readable view of the active Playbook rules.
     "Playbook": [
@@ -40,6 +40,7 @@ TABS = {
         "output_path", "rendered_at", "template_version", "ig_caption",
         "ig_status", "ig_url", "fb_status", "fb_url", "social_at",
         "hook_emoji", "stickers",   # from the Watcher (Moments), used by the 'stickers' skill
+        "logo",                     # Watcher's pick: full / vi / '' (none)
     ],
     # Owner logs every post here; Analyst fills in results.
     "Posted": [

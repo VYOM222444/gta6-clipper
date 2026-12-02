@@ -89,7 +89,7 @@ def test_watcher_stickers_json_absolute_and_inside():
 
 
 def test_publish_batch_copies_stickers(monkeypatch):
-    m = {"moment_id": "m1", "video_id": "v", "start_s": 10, "end_s": 30, "hook_emoji": "😭",
+    m = {"moment_id": "m1", "video_id": "v", "start_s": 10, "end_s": 30, "hook_emoji": "😭", "logo": "vi",
          "stickers": '[{"t": 12, "kind": "question"}]'}
     monkeypatch.setattr(publish_batch, "validate", lambda *a, **k: [])
     batch = {"batch_id": "2026-12-03", "clips": [{"moment_id": "m1", "brand": "wasted_again", "content_type": "chaos",
@@ -97,3 +97,12 @@ def test_publish_batch_copies_stickers(monkeypatch):
              "creator_credit": "@c", "ig_caption": "x"}]}
     good, bad = publish_batch.build_rows(batch, {"m1": m}, [], {"batch": {}}, {})
     assert good[0]["stickers"] == '[{"t": 12, "kind": "question"}]' and good[0]["hook_emoji"] == "😭"
+    assert good[0]["logo"] == "vi"
+
+
+def test_logo_file_follows_watcher_pick():
+    from agents import render_batch
+    cfg = {"output_dir": "/d"}
+    assert str(render_batch.logo_file(cfg, {"logo": "full"})) == "/d/assets/gta6_logo.png"
+    assert str(render_batch.logo_file(cfg, {"logo": "VI"})) == "/d/assets/gta6_logo_vi.png"
+    assert render_batch.logo_file(cfg, {"logo": "none"}) is None and render_batch.logo_file(cfg, {}) is None

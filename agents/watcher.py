@@ -69,6 +69,7 @@ SCHEMA = {
             # sticker pop-ups (2 Dec, owner): up to 3, timed like start/end; the Renderer uses them only
             # when the 'stickers' skill is on
             "hook_emoji": {"type": "STRING"},
+            "logo": {"type": "STRING", "enum": ["full", "vi", "none"]},
             "stickers": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
                 "at": {"type": "NUMBER"},
                 "kind": {"type": "STRING", "enum": ["label", "question", "arrow"]},
@@ -206,6 +207,9 @@ Pop-up stickers like top GTA 6 Shorts use (0-3 per moment, only where they reall
 - question: a big "?" when something confusing or "wait, what?" happens (no text)
 - arrow: points at one specific thing the viewer must notice (no text)
 `x`, `y`: where that thing is on the frame (0-1 from the left / top), for every kind.
+`logo`: show the GTA VI logo popping in at the start? "full" (the whole "grand theft auto VI" logo: news,
+tips, secrets, comparisons), "vi" (just the big "VI": chaos, reactions, gameplay), or "none" when it
+wouldn't fit (most moments that are already clearly GTA 6 need none).
 `hook_emoji`: ONE emoji that fits the hook text (e.g. 🤯 😂 😭 💀 🔥), or "".
 If nothing is worth clipping, return an empty list."""
 
@@ -358,6 +362,7 @@ def moments_from_answer(answer, job, used, block_ids, rules, now):
             "fit_note": (m.get("fit_note") or "")[:200] if rules.get("viral_tricks") else "",
             "kallaway": kallaway_score(m), "warnings": warnings(m),
             "hook_emoji": str(m.get("hook_emoji") or "").strip()[:8],
+            "logo": m.get("logo") if m.get("logo") in ("full", "vi") else "",
             "stickers": stickers_json(m, windows, start, end),
         })
     used.update((vid, a) for a, _ in mine)   # later calls in this run skip these spots

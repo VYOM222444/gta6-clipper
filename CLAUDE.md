@@ -1204,4 +1204,11 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   340 px wide above the hook 0.2-2.2 s. One ffmpeg overlay pass; any failure -> clip kept without stickers. Tag
   stk<N>. Checked with real renders (blur + fill layouts, Neon Wanted pink pill, all 5 kinds) on a test pattern
   with a placeholder logo. 335 tests.
+- 2026-12-02 (two GTA VI logos, owner): owner sent 7 logo images (all JPEGs with backgrounds, most ~200 px); Claude
+  cut out two transparent PNGs: the full "grand theft auto VI" logo (from a 225 px white-background image, upscaled
+  3x, a bit soft) and the big "VI" only (739 px, black background removed). Owner: use them "depending on the reel",
+  only when it fits, the Watcher decides. Watcher schema + prompt: `logo` full / vi / none (full for news, tips,
+  secrets, comparisons; vi for chaos, reactions, gameplay; none for most) -> Moments + Batch column `logo` (at the
+  end) -> `render_batch.logo_file`: full -> Drive `GTA6 Clipper/assets/gta6_logo.png`, vi -> `gta6_logo_vi.png`,
+  anything else / old rows -> no logo. Checked with a real render (full logo above the hook). 338 tests.
 
