@@ -264,6 +264,7 @@ def test_gap_rows():
     assert g["gap:stream_clip:hook_energy"]["status"] == "SAME"
     assert g["gap:stream_clip:ending"]["status"] == "DIFFERENT"
     assert not any(k.startswith("gap:comparison") for k in g)        # only 1 comparison Short
+    assert g["gap:all:cuts_per_10s"]["cuts"] == 7                     # all formats together
     order = [r["status"] for r in styles.gap_rows(top + ours, "now")]
     assert order.index("BUILD NEXT") < order.index("HAVE IT")
 
@@ -297,3 +298,12 @@ def test_style_card_sends_images_and_reads_answer(tmp_path):
     card = sl.style_card(gem, {"video_id": "v", "cuts_per_10s": 4.0}, tmp_path, W(("hey", 0.1, 0.3)))
     assert card["caption_style"] == "phrase" and len(gem.parts) == 2
     assert "cuts_per_10s=4.0" in gem.prompt and "[0.1] hey" in gem.prompt and gem.res == "MEDIA_RESOLUTION_MEDIUM"
+
+
+def test_gap_rows_skip_skits_and_mark_old():
+    skits = [top_row(i, fmt="skit_irl") for i in range(6)]
+    assert styles.gap_rows(skits, "now") == []
+    old = styles.stale_gaps([{"video_id": "gap:skit_irl:duration_s", "status": "DIFFERENT"},
+                             {"video_id": "gap:stream_clip:x", "status": "SAME"}, {"video_id": "abc"}],
+                            [{"video_id": "gap:stream_clip:x"}], "now")
+    assert old == [{"video_id": "gap:skit_irl:duration_s", "status": "OLD", "studied_at": "now"}]

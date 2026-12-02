@@ -645,21 +645,26 @@ NUMBERS = {   # key -> (name, how to read it from a Styles row)
 }
 
 
-def gap_rows(style_rows, now, min_shorts=5, build_share=0.2, differ=1.5):
+def gap_rows(style_rows, now, min_shorts=5, build_share=0.2, differ=1.5, formats=STUDY_FORMATS):
     """Theirs (studied top Shorts, weighted by log views, per format) vs ours (our rendered clips)
     -> Styles rows video_id 'gap:<format>:<key>', source 'gap'. status:
        BUILD NEXT  a trick >= build_share of them use (weighted) that we can't do yet
        NEW TRICK   a trick Gemini named outside our list, in >= 2 of their Shorts
        HAVE IT     a trick >= build_share use that we can already do
        DIFFERENT   a number where theirs and ours differ by >= differ x
-       SAME        a number within that range"""
+       SAME        a number within that range
+    Only the formats we make (2 Dec: skits studied on the first run made a skit-vs-ours list), plus
+    an 'all' group of every studied Short of those formats (enough Shorts long before each format has 5)."""
     from lib.skills import SKILLS
-    top = [r for r in style_rows if r.get("source") == "top" and str(r.get("status", "")).startswith("studied")]
+    top = [r for r in style_rows if r.get("source") == "top" and str(r.get("status", "")).startswith("studied")
+           and (not formats or r.get("format") in formats)]
     ours = [r for r in style_rows if r.get("source") == "ours" and str(r.get("status", "")).startswith("studied")]
     out = []
     groups = {}
     for r in top:
         groups.setdefault(r.get("format") or "unknown", []).append(r)
+    if len(groups) > 1:
+        groups["all"] = list(top)
     for fmt, rows in sorted(groups.items()):
         if len(rows) < min_shorts:
             continue
@@ -705,6 +710,13 @@ def gap_rows(style_rows, now, min_shorts=5, build_share=0.2, differ=1.5):
                                 "SAME" if our_best == best else ("NO DATA" if not ourv else "DIFFERENT"), share, len(rows), now))
     order = {"BUILD NEXT": 0, "NEW TRICK": 1, "DIFFERENT": 2, "HAVE IT": 3, "SAME": 4, "NO DATA": 5}
     return sorted(out, key=lambda g: (order.get(g["status"], 9), g["format"]))
+
+
+def stale_gaps(existing_rows, new_gaps, now):
+    """Gap rows already in the sheet that this run didn't produce -> status OLD (kept, not deleted)."""
+    fresh = {g["video_id"] for g in new_gaps}
+    return [{"video_id": r["video_id"], "status": "OLD", "studied_at": now} for r in existing_rows
+            if str(r.get("video_id", "")).startswith("gap:") and r["video_id"] not in fresh and r.get("status") != "OLD"]
 
 
 def _gap(fmt, key, text, status, value, n, now):

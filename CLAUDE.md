@@ -1157,4 +1157,10 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   (weighted median) vs ours (median) -> DIFFERENT at >= 1.5x else SAME (NO DATA before ours are measured);
   most common ending / energy shape theirs vs ours. The Colab log prints the top gaps. `lib/gemini.generate_json`
   takes `media_resolution` (default LOW as before). 314 tests.
+- 2026-12-02 (Style Learner piece 5, first real run): 4 of 5 studied (1 private video), Gemini cards worked
+  (4 calls), 10 of our 28 Nov / 20 Nov clips measured, Whisper large-v3 ran on CPU (no GPU runtime; slow).
+  Sounds got its first song (LOVE ME NOT (Ultra Slowed)). The gap list compared the first run's family SKITS
+  with ours (the only format with 5 studied Shorts). Fix: gap_rows uses only `style_learner.formats` and adds
+  an `all` group (every studied Short of those formats) so comparisons start before one format has 5; gap rows
+  no longer produced are marked status OLD (`styles.stale_gaps`), not deleted. 325 tests.
 
