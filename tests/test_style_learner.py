@@ -311,14 +311,12 @@ def test_gap_rows_skip_skits_and_mark_old():
     assert old == [{"video_id": "gap:skit_irl:duration_s", "status": "OLD", "studied_at": "now"}]
 
 
-<<<<<<< Updated upstream
 def test_junk_song_names_skipped():
     assert styles.song_from_info({"description": "Music: TikTok: @someone"}) == ("", "")
     assert styles.song_from_info({"description": "♪ original sound - creator"}) == ("", "")
     assert styles.guess_song("Spotify:") == ("", "")
     assert styles.sounds_from_styles([{"song": "TikTok:", "views": "5"}], "now") == []
     assert styles.song_from_info({"description": "Song: LOVE ME NOT (Ultra Slowed)"}) == ("LOVE ME NOT (Ultra Slowed)", "")
-=======
 def test_transcript_text():
     t = styles.transcript_text(W(*[(f"w{i}", i * 0.5, i * 0.5 + 0.3) for i in range(10)]), "Title", "url")
     assert t.startswith("Title\nurl\n\nWORDS WITH TIMES")
@@ -333,4 +331,3 @@ def test_style_force_yellow_keyword(capsys):
                                                      "_note": "x"}, "style_defaults": {}}, [])
     assert st["caption_keyword_color"] is True and st["keyword_color"] == "FFD60A" and "_note" not in st
     assert "forced in settings" in capsys.readouterr().out
->>>>>>> Stashed changes
