@@ -64,6 +64,17 @@ def test_jobs_that_commit_check_out_the_latest_main():
             assert checkout.search(block), (name, job)
 
 
+def test_tracker_saves_snapshots_before_the_posts_stats_step():
+    # 2 Dec 01:06 UTC: the posts-stats step crashed (YouTube dropped a connection) and the snapshot
+    # commit after it was skipped, so that run's 108 snapshots never reached data/snapshots.csv.
+    track = jobs("tracker.yml")["track"]
+    snap = track.index("name: Snapshot tracked videos")
+    save = track.index("name: Save snapshots to repo")
+    stats = track.index("name: Refresh YouTube numbers of our own posts")
+    assert snap < save < stats
+    assert "if: always()" in track[stats:track.index("run: python -m agents.log_posts stats")]
+
+
 def test_next_deep_run_starts_only_after_the_counter_is_pushed():
     deep = jobs("researcher.yml")["research-deep"]
     save, start = deep.index("name: Save Gemini call counter"), deep.index("name: Start the next deep run")

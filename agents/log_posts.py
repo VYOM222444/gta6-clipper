@@ -38,7 +38,7 @@ from agents import post_social
 from lib import experiments, sheets
 from lib.config import REPO_ROOT, load_settings
 from lib.schema import TABS
-from lib.youtube import YouTube, YouTubeError
+from lib.youtube import QuotaExceeded, YouTube, YouTubeError
 
 TAB = "Posted"
 YT_ID = re.compile(r"(?:shorts/|youtu\.be/|[?&]v=)([A-Za-z0-9_-]{11})")
@@ -183,12 +183,19 @@ def discover(ws, yt, batch_rows, settings):
         handle = b.get("youtube", "")
         if not handle:
             continue
-        cid = yt.channel_id_for_handle(handle)
-        if not cid:
-            notes.append(f"{handle}: channel not found")
+        try:
+            cid = yt.channel_id_for_handle(handle)
+            if not cid:
+                notes.append(f"{handle}: channel not found")
+                continue
+            ids = yt.recent_uploads(cid, cfg.get("uploads_per_channel", 50))
+            uploads = yt.videos(ids, parts="snippet") if ids else []
+        except YouTubeError as e:
+            if isinstance(e, QuotaExceeded):
+                raise
+            # one channel's lookup failing must not stop the numbers of every post (2 Dec 01:06 UTC)
+            notes.append(f"{handle}: skipped this run ({str(e)[:120]})")
             continue
-        ids = yt.recent_uploads(cid, cfg.get("uploads_per_channel", 50))
-        uploads = yt.videos(ids, parts="snippet") if ids else []
         found = match_uploads(uploads, batch_rows, b["key"], posted, cfg.get("match_min", 0.75))
         unmatched = len([v for v in uploads if v["id"] not in {str(p.get("platform_id")) for p in posted}]) - len(found)
         notes.append(f"{handle}: {len(uploads)} recent uploads, {len(found)} new matched"

@@ -260,3 +260,28 @@ def test_main_stats_reads_meta_numbers_with_the_pasted_accounts_answer(monkeypat
     assert log_posts.main(["stats"]) == 0
     row = ss.worksheet("Posted").get_all_records()[0]
     assert row["views_now"] == 700 and row["avg_watch_s"] == 6.4
+
+
+def test_discover_skips_a_channel_whose_lookup_fails_and_goes_on():
+    # 2 Dec 01:06 UTC: one dropped connection on a brand's handle lookup stopped discovery, the
+    # numbers of every post and the experiment report.
+    from lib.youtube import NetworkError, QuotaExceeded
+
+    class YT(FakeYouTube):
+        def channel_id_for_handle(self, handle):
+            if handle == "@wastedagainclips":
+                raise NetworkError("channels: connection dropped (RemoteDisconnected) (twice)")
+            return "UCneon"
+    settings = {"posts": {}, "brands": [{"key": "wasted_again", "youtube": "@wastedagainclips"},
+                                        {"key": "neon_wanted", "youtube": "@neonwanted_clips"}]}
+    n, notes = log_posts.discover(posted_ws([]), YT(uploads={"UCneon": []}), [], settings)
+    assert n == 0
+    assert notes[0].startswith("@wastedagainclips: skipped this run (channels: connection dropped")
+    assert notes[1].startswith("@neonwanted_clips: 0 recent uploads")
+
+    class Broke(FakeYouTube):          # the run budget still stops the whole step, as before
+        def channel_id_for_handle(self, handle):
+            raise QuotaExceeded("run budget reached (60/60 units); skipping channels")
+    import pytest
+    with pytest.raises(QuotaExceeded):
+        log_posts.discover(posted_ws([]), Broke(), [], settings)

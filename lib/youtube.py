@@ -5,9 +5,12 @@ Costs (units): search.list = 100, videos/channels/playlistItems.list = 1 per cal
 budget raises QuotaExceeded *before* it is made.
 
 The API key is never printed: errors show only the endpoint name and Google's message.
+A dropped connection or no answer (NetworkError) is tried once more, and the retry is counted.
 """
+import http.client
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,6 +18,7 @@ import urllib.request
 API = "https://www.googleapis.com/youtube/v3/"
 ENV_VAR = "YOUTUBE_API_KEY"
 COST = {"search": 100, "videos": 1, "channels": 1, "playlistItems": 1, "commentThreads": 1}
+TIMEOUT = 30
 
 
 class YouTubeError(Exception):
@@ -25,9 +29,13 @@ class QuotaExceeded(YouTubeError):
     pass
 
 
+class NetworkError(YouTubeError):
+    """No answer: the connection failed, was dropped while Google answered, or timed out."""
+
+
 def _http_get(url):
     try:
-        with urllib.request.urlopen(url, timeout=30) as r:
+        with urllib.request.urlopen(url, timeout=TIMEOUT) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         try:
@@ -39,7 +47,13 @@ def _http_get(url):
             msg = str(e.code)
         raise YouTubeError(msg) from None
     except urllib.error.URLError as e:
-        raise YouTubeError(f"network error: {e.reason}") from None
+        raise NetworkError(f"network error: {e.reason}") from None
+    except TimeoutError:
+        raise NetworkError(f"no answer within {TIMEOUT} s") from None
+    except (OSError, http.client.HTTPException) as e:
+        # YouTube closed the connection while answering (2 Dec 01:06 UTC: a raw RemoteDisconnected
+        # crashed the Tracker's posts-stats step). urllib only wraps errors raised while SENDING.
+        raise NetworkError(f"connection dropped ({type(e).__name__})") from None
 
 
 def chunks(items, n=50):
@@ -49,7 +63,7 @@ def chunks(items, n=50):
 
 
 class YouTube:
-    def __init__(self, api_key=None, budget_units=1000, http_get=_http_get):
+    def __init__(self, api_key=None, budget_units=1000, http_get=_http_get, retry_wait=5):
         self.api_key = api_key if api_key is not None else os.environ.get(ENV_VAR, "")
         if not self.api_key:
             raise YouTubeError(
@@ -59,6 +73,7 @@ class YouTube:
         self.budget = budget_units
         self.used = 0
         self._get = http_get
+        self.retry_wait = retry_wait
 
     def _call(self, endpoint, params):
         cost = COST[endpoint]
@@ -71,6 +86,18 @@ class YouTube:
         self.used += cost  # Google charges even for failed calls
         try:
             return self._get(url)
+        except NetworkError as e:
+            if self.used + cost > self.budget:
+                raise NetworkError(f"{endpoint}: {e}") from None
+            print(f"note: YouTube {endpoint}: {e}; trying once more")
+        except YouTubeError as e:
+            raise YouTubeError(f"{endpoint}: {e}") from None
+        time.sleep(self.retry_wait)
+        self.used += cost
+        try:
+            return self._get(url)
+        except NetworkError as e:
+            raise NetworkError(f"{endpoint}: {e} (twice)") from None
         except YouTubeError as e:
             raise YouTubeError(f"{endpoint}: {e}") from None
 
