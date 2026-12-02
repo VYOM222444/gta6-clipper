@@ -290,7 +290,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         lines.append(f"Dialogue: 1,{ass_time(0)},{end},Credit,,0,0,0,,{{\\pos({cr['margin_x']},{credit_y})}}"
                      f"via {ass_text(credit)}")
     if st.get("captions") != "none":
-        for a, b, text in caption_events(chunks, st, cap, ass_color(acc), ass_color(cap["color"]), duration):
+        hl = ass_color(st.get("keyword_color") or acc)   # 2 Dec: yellow keyword on every brand (owner)
+        for a, b, text in caption_events(chunks, st, cap, hl, ass_color(cap["color"]), duration):
             lines.append(f"Dialogue: 0,{ass_time(a)},{ass_time(b)},Caption,,0,0,0,,"
                          f"{{\\pos({W // 2},{cap_y})}}{text}")
     return head + "\n".join(lines) + "\n"
