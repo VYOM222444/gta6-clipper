@@ -1229,4 +1229,15 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   Alert: emoji / sticker pop-ups #2 viral for stream clips (72 h: 50% vs 26%): the skill is built (OFF, 2 Dec), both
   logos are in Drive `assets/` since 2 Dec 17:08 UTC, not tested yet; the Batch tab gets the hook_emoji / stickers /
   logo columns at the next Decider run. 343 tests.
+- 2026-12-03 (2 Dec batch review + skills on for good): 2 Dec = first batch rendered with every skill forced on
+  (USE_SKILLS): YouTube median 303 views after ~1 day (29 Nov: 4, best 45); best 1,315 (Five Star Chaos, satanic
+  ritual easter egg); 5 of 9 >= 300. 3 dead (1-4 views, stuck at 1 after 6 h): ghost footsteps / security cam
+  (GamerFleet, 4.5 h into a stream) + clothes bug (74) had the batch's 3 lowest Kallaway scores (6.0-6.7 vs
+  winners 7.0-8.7) and quiet no-action moments with descriptive hooks; bodybuilder shave (7.2) died too.
+  Owner: keep weak moments (rank lower, never reject); curiosity hooks: Decider prompt now demands a promise or
+  an open question, never a description (2 Dec examples quoted); skills ON for good: experiments deadair,
+  memesfx, bleep, centrelock, oneword = 1.0, edits.end_after_payoff default true (each still acts only when the
+  clip fits); lib/skills sfx_meme_sound / sfx_ding have=True. Stickers stay OFF until reviewed (test tonight on
+  the 3 Dec batch: 11 of 14 clips have stickers; the Watcher picked the VI logo for 11 of 14, owner keeps it for
+  the test; hook emoji now max 2 of the same per batch, PR #82).
 
