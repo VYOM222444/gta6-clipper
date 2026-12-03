@@ -106,3 +106,12 @@ def test_logo_file_follows_watcher_pick():
     assert str(render_batch.logo_file(cfg, {"logo": "full"})) == "/d/assets/gta6_logo.png"
     assert str(render_batch.logo_file(cfg, {"logo": "VI"})) == "/d/assets/gta6_logo_vi.png"
     assert render_batch.logo_file(cfg, {"logo": "none"}) is None and render_batch.logo_file(cfg, {}) is None
+
+
+def test_vary_emoji_max_two_of_the_same():
+    rows = [{"batch_id": f"2026-12-03-{i:02d}", "hook_emoji": "\U0001F480"} for i in range(1, 6)] + \
+           [{"batch_id": "2026-12-03-06", "hook_emoji": ""}, {"batch_id": "2026-12-03-07", "hook_emoji": "\U0001F602"}]
+    assert sx.vary_emoji(rows) == 3
+    emos = [r["hook_emoji"] for r in rows]
+    assert emos[:2] == ["\U0001F480"] * 2 and emos[5] == ""
+    assert max(emos.count(e) for e in set(emos) if e) <= 2
