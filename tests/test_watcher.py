@@ -186,6 +186,32 @@ def test_video_gemini_cannot_open_yet_is_retried_then_given_up():
     assert wvid == {"b": "watch_failed"}
 
 
+def test_stream_recording_not_processed_yet_waits_instead_of_failing(monkeypatch, tmp_path):
+    # 2 Dec 20:37 UTC: live mode asked Gemini about RUglDhbZ7S4 a minute after its chat ended and got
+    # 400 "no supported video format" (YouTube hadn't processed the recording yet): the video became
+    # watch_failed and its 5 chat windows (431 messages) were never watched. Real client, real
+    # parsing of Google's error answer.
+    import io
+    import json
+    import urllib.error
+
+    from lib import gemini
+
+    def not_processed(*a, **k):
+        body = json.dumps({"error": {"status": "INVALID_ARGUMENT", "message": "The YouTube video cannot "
+                                     "be processed: no supported video format is available for it."}}).encode()
+        raise urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(body))
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", not_processed)
+    gem = gemini.Gemini(["m1", "m2"], 10, "watcher", api_key="K",
+                        usage=gemini.Usage(tmp_path / "usage.json"), retry_wait=None)
+    fresh = {**sig("a", 100, 160, 5), "created_at": "2026-11-20T11:59:00Z"}   # found 1 min ago
+    jobs = watcher.pick_jobs([cand("a", kind="live_vod", dur="0")], [fresh], RULES)
+    _, wsig, wvid, notes = watcher.run(gem, jobs, set(), set(), RULES, 4, NOW)
+    assert wvid == {"a": "watch_wait"} and wsig == {}      # windows stay pending: retried next run
+    assert gem.calls_this_run == 1                         # every model gives the same answer
+    assert any("retry next run" in n for n in notes)
+
+
 def test_busy_twice_gives_up_and_failed_videos_are_skipped():
     from lib.gemini import Transient
 

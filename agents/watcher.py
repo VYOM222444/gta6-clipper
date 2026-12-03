@@ -7,7 +7,8 @@ Jobs, best first:
 Gemini busy (503/timeout): the video is retried once next run (status watch_retry), then
 it becomes watch_failed so it can't burn the daily budget.
 Gemini may not open the video (403, e.g. a live stream whose recording YouTube hasn't published
-yet: live mode starts Signals the minute the chat ends): status watch_wait, the Signals windows
+yet: live mode starts Signals the minute the chat ends; or 400 "no supported video format": the
+recording is out but not processed yet): status watch_wait, the Signals windows
 stay pending and are tried again every run until `not_ready_retry_hours` after they were found,
 then watch_failed (a private or members-only video never opens).
 Each call returns moments (exact start/end, what happens, content type, quality 1-10,
@@ -393,9 +394,9 @@ def _parse_time(s):
 
 
 def still_waiting(job, now, rules):
-    """A video Gemini may not open (403) is worth another try while it has Signals windows and
-    the newest was found less than `not_ready_retry_hours` ago: a stream's recording is usually
-    published within the hour, a private or members-only video never is."""
+    """A video Gemini may not open (403, or 400 not processed yet) is worth another try while it has
+    Signals windows and the newest was found less than `not_ready_retry_hours` ago: a stream's
+    recording is usually published and processed within hours, a private or members-only video never is."""
     found = [t for t in (_parse_time(r.get("created_at")) for r in job["signal_rows"]) if t]
     if not found:
         return False
@@ -438,7 +439,7 @@ def run(gem, jobs, used, block_ids, rules, per_run_cap, now, max_minutes=None, c
                         watched_vid[vid] = "watch_retry"
                 elif isinstance(err, NotAccessible) and still_waiting(job, now, rules):
                     notes.append(f"{vid}: {err} (Gemini can't open it yet, e.g. a stream YouTube "
-                                 "hasn't published: will retry next run)")
+                                 "hasn't published or processed: will retry next run)")
                     watched_vid[vid] = "watch_wait"
                 else:
                     notes.append(f"{vid}: {err}")
