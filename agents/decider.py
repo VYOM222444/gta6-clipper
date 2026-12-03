@@ -159,7 +159,11 @@ def build_prompt(clips, keywords, seo, rules, hook_style=""):
 For EACH clip below return:
 - hook_text: on-screen hook shown in the first 2 seconds, max {hk['max_words']} words, works with sound off, no hashtags.
   It must make someone stop scrolling: specific to THIS clip (what is about to happen or the
-  surprise), never generic ("Watch this", "GTA 6 moment", "Wait for it" alone are not allowed).{hook_style}
+  surprise), never generic ("Watch this", "GTA 6 moment", "Wait for it" alone are not allowed).
+  CURIOSITY, not description: promise a payoff or open a question the clip answers, e.g. "The biggest
+  GTA heist is insane", "Beating GTA 6 broke my back", "This NPC knows something...", "Never trust this
+  alligator". Never just describe the scene ("Checking security cameras in game", "Invisible footstep
+  ghosts by pool" got 1-2 views on 2 Dec).{hook_style}
 - title_label: {tl['min_words']}-{tl['max_words']} words, CAPS, says what the clip is (shown on top the whole time).
 - title: YouTube title, max {pk['title_max_chars']} characters, START with the search phrase people type
   (e.g. "GTA 6 police chase ..."), must contain "GTA 6", may end with one emoji.
