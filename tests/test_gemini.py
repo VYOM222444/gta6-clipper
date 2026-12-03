@@ -197,6 +197,36 @@ def test_http_403_means_gemini_cannot_open_the_video(monkeypatch):
         gemini._http_post("https://example.invalid/x", {}, "k")
 
 
+def http_400(monkeypatch, message):
+    import io
+    import urllib.error
+
+    def bad(*a, **k):
+        body = json.dumps({"error": {"status": "INVALID_ARGUMENT", "message": message}}).encode()
+        raise urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(body))
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", bad)
+
+
+@pytest.mark.parametrize("message", [
+    # 2 Dec, RUglDhbZ7S4 asked 1 min after its live chat ended (5 chat windows lost)
+    "The YouTube video cannot be processed: no supported video format is available for it.",
+    # 28 Nov, live VOD 0ILzDd0o3AI 4.5 h after its 403
+    "The file or media data is empty, corrupted, or malformed.",
+])
+def test_http_400_video_not_processed_yet_means_gemini_cannot_open_it(monkeypatch, message):
+    http_400(monkeypatch, message)
+    with pytest.raises(gemini.NotAccessible, match="INVALID_ARGUMENT"):
+        gemini._http_post("https://example.invalid/x", {}, "k")
+
+
+def test_other_http_400_stays_a_plain_error(monkeypatch):
+    # a bad request of ours (schema, offsets) is not "video not ready": no retries for a day
+    http_400(monkeypatch, "Request contains an invalid argument.")
+    with pytest.raises(gemini.GeminiError) as e:
+        gemini._http_post("https://example.invalid/x", {}, "k")
+    assert not isinstance(e.value, gemini.NotAccessible)
+
+
 def test_not_accessible_video_is_not_tried_on_other_models(tmp_path):
     calls = []
 

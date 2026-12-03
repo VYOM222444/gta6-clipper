@@ -12,7 +12,8 @@
   budget; a per-minute 429 waits the time Google asks for (<= 60 s) and retries once.
   A daily 429 stops the run (BudgetReached).
 - A 403 means Gemini may not open that video (private, members-only, or a live stream whose
-  recording YouTube hasn't published yet): NotAccessible, the same for every model.
+  recording YouTube hasn't published yet): NotAccessible, the same for every model. So is a 400
+  saying the video has no playable copy yet (a stream's recording YouTube hasn't processed).
 - Network trouble (connection refused or dropped mid-answer, no answer in time) is Transient:
   the request moves to the next model / is retried later; it never crashes the run.
 - Requests are paced to `requests_per_minute` (free tier: 5/min for Flash), shared by all
@@ -54,7 +55,20 @@ class ModelNotFound(GeminiError):
 
 class NotAccessible(GeminiError):
     """403: Gemini may not open this video right now (private / members-only, or a live stream
-    whose recording YouTube hasn't published yet). Every model gives the same answer."""
+    whose recording YouTube hasn't published yet), or 400 NOT_PROCESSED: the recording is published
+    but YouTube hasn't processed it yet. Every model gives the same answer."""
+
+
+# 400 answers that mean "this YouTube video has no playable copy (yet)", seen on live streams asked
+# about minutes / hours after they ended: 2 Dec RUglDhbZ7S4 ("The YouTube video cannot be processed:
+# no supported video format is available for it."), 28 Nov 0ILzDd0o3AI ("The file or media data is
+# empty, corrupted, or malformed."). Any other 400 is a bad request of ours: a plain GeminiError.
+NOT_PROCESSED = ("video cannot be processed", "no supported video format", "media data is empty")
+
+
+def not_processed(msg):
+    m = msg.lower()
+    return any(p in m for p in NOT_PROCESSED)
 
 
 class Transient(GeminiError):
@@ -120,7 +134,7 @@ def _http_post(url, body, api_key, timeout=420):
             msg = str(e.code)
         if e.code == 404:
             raise ModelNotFound(msg) from None
-        if e.code == 403:
+        if e.code == 403 or (e.code == 400 and not_processed(msg)):
             raise NotAccessible(msg) from None
         if e.code == 429:
             if is_per_minute(msg):
