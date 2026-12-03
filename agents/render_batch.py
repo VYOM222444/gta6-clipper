@@ -652,6 +652,10 @@ def main():
     except Exception:
         SOUNDS[:] = []   # no Sounds tab yet (Style Learner not run): no music idea in the .txt
     todo = to_render(rows, limit, max_age, rerender=again)
+    for day_rows in {str(r.get("batch_id", ""))[:10]: None for r in todo}:   # same emoji on max 2 clips per batch
+        n = sticker_fx.vary_emoji([r for r in todo if str(r.get("batch_id", "")).startswith(day_rows)])
+        if n:
+            print(f"Hook emoji: {n} repeat(s) swapped in batch {day_rows} (max 2 of the same).")
     if again:
         missing = sorted(set(again) - {r.get("batch_id") for r in todo})
         print(f"Re-rendering {len(todo)} clip(s): {', '.join(r['batch_id'] for r in todo)}"
