@@ -288,3 +288,23 @@ def build(row, work, fonts_dir, accent, duration, clip_start, layout, src_w, src
         except Exception as e:
             print(f"  note: logo skipped ({str(e)[:80]})")
     return items, tags
+
+
+EMOJI_POOL = ("\U0001F602", "\U0001F62D", "\U0001F92F", "\U0001F631", "\U0001F525", "\U0001F62E", "\U0001F480")
+
+
+def vary_emoji(rows, max_same=2):
+    """Owner (3 Dec): the Watcher put \U0001F480 on 9 of 14 hooks. Within one batch the same hook emoji is kept on
+    at most `max_same` clips (in batch order); later repeats get the least-used emoji of EMOJI_POOL.
+    Changes the rows in place, returns how many were swapped."""
+    count, swapped = {}, 0
+    for r in sorted(rows, key=lambda r: str(r.get("batch_id"))):
+        emo, _ = parse(r)
+        if not emo:
+            continue
+        if count.get(emo, 0) >= max_same:
+            emo = min(EMOJI_POOL, key=lambda e: (count.get(e, 0), EMOJI_POOL.index(e)))
+            r["hook_emoji"] = emo
+            swapped += 1
+        count[emo] = count.get(emo, 0) + 1
+    return swapped
