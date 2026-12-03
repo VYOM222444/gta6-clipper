@@ -1211,4 +1211,22 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   secrets, comparisons; vi for chaos, reactions, gameplay; none for most) -> Moments + Batch column `logo` (at the
   end) -> `render_batch.logo_file`: full -> Drive `GTA6 Clipper/assets/gta6_logo.png`, vi -> `gta6_logo_vi.png`,
   anything else / old rows -> no logo. Checked with a real render (full logo above the hook). 338 tests.
+- 2026-12-03 (health check): all 60 runs green (chain 4/4 + 3 live-mode chains; Researcher 350/350 by the deep chain
+  03:13-03:42 UTC; Watcher 16 new ready moments, all with trick_fit / kallaway / hook_emoji / stickers / logo, using 11
+  of 45 Gemini calls; no 429s). Owner posted 9 of the 2 Dec clips on YouTube: best 1,303 views in 14 h (5 above 300).
+  (1) The 28 Nov watch item recurred: live mode asked Gemini about stream RUglDhbZ7S4 (431 chat messages, 5 windows)
+  1 min after its chat ended and got 400 INVALID_ARGUMENT "The YouTube video cannot be processed: no supported video
+  format is available for it." (recording not processed yet) -> watch_failed, windows lost. `lib/gemini`: a 400 whose
+  message says the video has no playable copy (`NOT_PROCESSED`: "video cannot be processed", "no supported video
+  format", "media data is empty") is now `NotAccessible` like the 403 -> Watcher watch_wait, retried every run until
+  `not_ready_retry_hours` (24) after the windows were found; other 400s stay plain errors (Researcher: such a Short ->
+  `unavailable`, none in the Research tab so far). (2) GitHub delivered 1 Dec's 12:53 UTC Decider cron at 11:21 UTC
+  2 Dec (22.5 h late; the delays keep growing: 7.7, 8, 14.4, 22.5 h): > 20 h after the last run, so it made the 2 Dec
+  batch at 16:51 IST (11 clips), and the scheduler's 13:29 UTC start saw a run "2 h ago" and skipped: no evening top-up
+  with the 13:07 UTC moments. decider.yml guard: a scheduler start now only counts runs the scheduler or the button
+  started (a late cron run can't block it; a second run only tops up, no Gemini call when nothing is new); the cron
+  still counts every run (20 h). Test runs the real guard with a fake `gh` that applies the guard's own jq filter.
+  Alert: emoji / sticker pop-ups #2 viral for stream clips (72 h: 50% vs 26%): the skill is built (OFF, 2 Dec), both
+  logos are in Drive `assets/` since 2 Dec 17:08 UTC, not tested yet; the Batch tab gets the hook_emoji / stickers /
+  logo columns at the next Decider run. 343 tests.
 

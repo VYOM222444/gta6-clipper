@@ -1,4 +1,5 @@
 """Workflow wiring: the chain Scout -> Tracker -> Signals -> Watcher and the guards."""
+import json
 import os
 import re
 import shutil
@@ -95,23 +96,38 @@ def guard_script(name):
     return "\n".join(lines) + "\n"
 
 
-def run_guard(tmp_path, name, event, from_trigger, hours_ago):
-    """Run the real guard script with a fake `gh` whose last successful run started `hours_ago`."""
+def run_guard(tmp_path, name, event, from_trigger, hours_ago=None, runs=None):
+    """Run the real guard script with a fake `gh`. `runs` = the earlier successful runs, newest
+    first, as (event, hours ago its real job started); default: one scheduler run `hours_ago` ago.
+    The fake answers the runs list through jq with the guard's own `-q` filter, like gh does."""
+    runs = runs if runs is not None else [("workflow_dispatch", hours_ago)]
     script = guard_script(name).replace("${{ github.event_name }}", event) \
         .replace("${{ inputs.from_trigger }}", from_trigger)
-    started = (datetime.now(timezone.utc) - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(timezone.utc)
+    fake_runs = json.dumps({"workflow_runs": [{"id": i + 1, "event": ev} for i, (ev, _) in enumerate(runs)]})
+    started = {f"FAKE_STARTED_{i + 1}": (now - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
+               for i, (_, h) in enumerate(runs)}
     gh = tmp_path / "gh"
-    gh.write_text('#!/bin/sh\ncase "$*" in\n  *"/jobs"*) echo "$FAKE_STARTED" ;;\n  *) echo 123 ;;\nesac\n')
+    gh.write_text('#!/bin/sh\n'
+                  '# fake `gh api <url> -q <filter>`\n'
+                  'case "$2" in\n'
+                  '  */jobs) id=${2%/jobs}; id=${id##*/}; eval "echo \\"\\$FAKE_STARTED_$id\\"" ;;\n'
+                  '  *) printf "%s" "$FAKE_RUNS" | jq -r "$4" ;;\n'
+                  'esac\n')
     gh.chmod(0o755)
     out = tmp_path / "output"
     out.write_text("")
     env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}",
-           "GITHUB_OUTPUT": str(out), "GITHUB_REPOSITORY": "owner/repo", "FAKE_STARTED": started}
+           "GITHUB_OUTPUT": str(out), "GITHUB_REPOSITORY": "owner/repo", "FAKE_RUNS": fake_runs, **started}
     subprocess.run(["bash", "-e", "-c", script], env=env, check=True, capture_output=True, text=True)
     return out.read_text().strip()
 
 
-@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+needs_bash_jq = pytest.mark.skipif(shutil.which("bash") is None or shutil.which("jq") is None,
+                                   reason="needs bash and jq")
+
+
+@needs_bash_jq
 def test_decider_backup_cron_does_not_make_a_morning_batch(tmp_path):
     # 1 Dec: GitHub delivered the 12:53 UTC backup cron at 03:15 UTC next day, 14 h after the
     # scheduler's evening run; the old 10 h guard let it make the day's batch at 08:45 IST (and it was
@@ -122,3 +138,18 @@ def test_decider_backup_cron_does_not_make_a_morning_batch(tmp_path):
     assert run_guard(tmp_path, "decider.yml", "workflow_dispatch", "1", 10.2) == "skip=false"
     assert run_guard(tmp_path, "decider.yml", "workflow_dispatch", "1", 3) == "skip=true"
     assert run_guard(tmp_path, "decider.yml", "workflow_dispatch", "", 0.5) == "skip=false"
+
+
+@needs_bash_jq
+def test_late_backup_cron_does_not_block_the_evening_scheduler_run(tmp_path):
+    # 2 Dec: GitHub delivered 1 Dec's 12:53 UTC cron at 11:21 UTC, 22 h after the scheduler's run (so
+    # the 20 h cron guard let it make the batch: 11 clips at 16:51 IST); at 13:29 UTC the scheduler's
+    # start saw that run "2 h ago" and skipped, so the evening top-up with fresh moments never ran.
+    cron_then_scheduler = [("schedule", 2.1), ("workflow_dispatch", 24)]
+    assert run_guard(tmp_path, "decider.yml", "workflow_dispatch", "1", runs=cron_then_scheduler) == "skip=false"
+    # a second scheduler start the same evening is still skipped (cron runs or not)
+    twice = [("workflow_dispatch", 0.5), ("schedule", 2.1), ("workflow_dispatch", 24)]
+    assert run_guard(tmp_path, "decider.yml", "workflow_dispatch", "1", runs=twice) == "skip=true"
+    # the cron still looks at every run: no second batch from it after the scheduler's or its own
+    assert run_guard(tmp_path, "decider.yml", "schedule", "", runs=[("schedule", 3)]) == "skip=true"
+    assert run_guard(tmp_path, "decider.yml", "schedule", "", runs=[("workflow_dispatch", 19)]) == "skip=true"
