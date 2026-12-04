@@ -41,4 +41,10 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/watcher.yml/dispatches" -f ref="$GITHUB_REF_NAME"
+        run: |
+          # 3 tries: one GitHub API 502 must not stop the chain for 6 h
+          for i in 1 2 3; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/watcher.yml/dispatches" -f ref="$GITHUB_REF_NAME" && exit 0
+            sleep 15
+          done
+          exit 1

@@ -10,7 +10,9 @@
   busy, waits `retry_wait` seconds and tries the list once more.
 - 503s and per-minute 429s were not served, so they are NOT counted against the daily
   budget; a per-minute 429 waits the time Google asks for (<= 60 s) and retries once.
-  A daily 429 stops the run (BudgetReached).
+  A daily 429 stops the run (BudgetReached). Only a 429 that names a quota ("Quota exceeded for
+  metric: ..., limit: 500") is the daily limit; a bare "Resource has been exhausted (e.g. check
+  quota)" is Google short of capacity (Busy): waited out and retried like a per-minute 429.
 - A 403 means Gemini may not open that video (private, members-only, or a live stream whose
   recording YouTube hasn't published yet): NotAccessible, the same for every model. So is a 400
   saying the video has no playable copy yet (a stream's recording YouTube hasn't processed).
@@ -87,6 +89,12 @@ class RateLimited(Transient):
         self.wait = wait
 
 
+class Busy(RateLimited):
+    """429 that names no quota ("Resource has been exhausted (e.g. check quota)."): Google is short
+    of capacity, not our daily limit. 4 Dec 05:27 UTC it ended the deep Researcher chain at 301/350
+    calls as "daily quota used", yet Flash-Lite served the Watcher at 07:07, the same Pacific day."""
+
+
 def quota_day(now=None):
     now = now or datetime.now(timezone.utc)
     return now.astimezone(PACIFIC).date().isoformat()
@@ -139,6 +147,8 @@ def _http_post(url, body, api_key, timeout=420):
         if e.code == 429:
             if is_per_minute(msg):
                 raise RateLimited(f"per-minute limit: {msg[:160]}", retry_seconds(msg)) from None
+            if not names_quota(msg):
+                raise Busy(f"busy (429 without a quota named): {msg[:160]}", retry_seconds(msg)) from None
             raise BudgetReached(f"Gemini quota exhausted: {msg}") from None
         if e.code in (500, 502, 503, 504):
             raise Unavailable(msg) from None
@@ -156,6 +166,14 @@ def _http_post(url, body, api_key, timeout=420):
 def is_per_minute(msg):
     m = msg.lower()
     return "per minute" in m or "perminute" in m or "per_minute" in m
+
+
+def names_quota(msg):
+    """Google's real quota answers name the quota ("You exceeded your current quota ... Quota
+    exceeded for metric: ..., limit: 20, ... per day"); a bare "Resource has been exhausted (e.g.
+    check quota)." names none."""
+    m = msg.lower()
+    return "quota exceeded" in m or "exceeded your current quota" in m or "limit:" in m
 
 
 def quota_detail(msg, limit=220):
@@ -219,6 +237,7 @@ class Gemini:
         # models Google answered "daily quota exhausted" (429) this run: no more requests to them,
         # and they count as 0 calls left (our own counter can be lower than Google's)
         self._exhausted = set()
+        self._busy_noted = set()   # models whose bare 429 ("busy") is already in the log this run
         self.retry_wait = retry_wait
         self._sleep = sleep
         self._clock = clock
@@ -300,6 +319,14 @@ class Gemini:
                 return extract_json(self._post(API.format(model=model), body, self.api_key))
             except RateLimited as e:
                 self._refund(model)
+                if isinstance(e, Busy):
+                    with self._lock:
+                        first = model not in self._busy_noted
+                        self._busy_noted.add(model)
+                    if first:
+                        print(f"note: {model}: Google answered 429 without naming a quota "
+                              f"({quota_detail(str(e), 120)}): busy, not the daily limit; waiting and "
+                              "retrying", flush=True)
                 if attempt:
                     raise
                 self._sleep(min(e.wait, 60) + 1)

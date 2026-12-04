@@ -1241,3 +1241,24 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   the 3 Dec batch: 11 of 14 clips have stickers; the Watcher picked the VI logo for 11 of 14, owner keeps it for
   the test; hook emoji now max 2 of the same per batch, PR #82).
 
+- 2026-12-04 (health check): (1) the scheduler's Scout run of 01:05 UTC failed in its guard: GitHub answered the
+  guard's `gh api` jobs call with HTTP 502 and the step died (bash -e), so Scout was skipped and with it the whole chain
+  (Tracker snapshots 19:06 -> 07:06 UTC, one Signals / Watcher / Gatekeeper round lost); GitHub delivered no Scout
+  backup cron in between. Guards (Scout, Watcher, Researcher, Decider): each `gh api` call is tried 3 times (5 s,
+  15 s); if GitHub still fails the job runs anyway ("running anyway" in the log: a double run costs a little quota, a
+  skipped one a 6-hour cycle). Every chain start (5 dispatches + the next deep Researcher run) is tried 3 times too.
+  Tests run the real guard scripts with a fake `gh` that fails like a 502. (2) Google answered the 5th deep Researcher
+  run (05:27 UTC) with a bare 429 "Resource has been exhausted (e.g. check quota)." (no quota named, first time seen);
+  it was taken as the daily limit, so the deep chain stopped at 301/350 calls, yet Flash-Lite served the Watcher at
+  07:07 UTC, the same Pacific day. `lib/gemini`: only a 429 that names a quota ("Quota exceeded for metric ...",
+  "exceeded your current quota", "limit:") ends a model's day; a bare one is `Busy` (a RateLimited): refunded, ~31 s
+  wait, one retry, then the next model / a later run (Researcher: the Short stays for later; Watcher: watch_retry),
+  logged once per model per run. Not fixed, owner asked: LiveChat has had no rows since 2 Dec 20:37 UTC: no live
+  stream makes Scout's top 50 any more (score cut-off ~30k since 3 Dec; pollLive only polls live_now Candidates), so
+  live mode is idle; idea: Scout always keeps the top 3 live_now records. Zooms are off on the 3 Dec renders by design:
+  Playbook research.now.editing.zoom_ins = median winners 2 vs average 3 and `edits._verdict` (median kind) turns a
+  flag off whenever winners <= average, though 86% of winners zoom (gaps.zoom_ins). 3 Dec batch: 14 clips (supply),
+  8 rendered at 18:11-18:38 UTC with no `stk` tag (no stickers applied: USE_SKILLS didn't include stickers, or the
+  Colab log says "stickers skipped"), 2 failed in yt-dlp's ffmpeg (exit 222 / 8). Day: chains 3/4, Researcher 300 analyses, Watcher 21 moments (16 ready, all with trick_fit + kallaway),
+  Tests green; best post 2026-12-02-07 1,512 views. Alert: emoji / sticker pop-ups #1 viral for stream clips (72 h:
+  38% vs 15%); the skill is built (OFF). 352 tests.
