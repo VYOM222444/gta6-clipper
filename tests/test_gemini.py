@@ -334,3 +334,69 @@ def test_google_daily_429_is_logged_once_per_model(tmp_path, capsys):
 
 def test_quota_detail_without_metric_keeps_the_text():
     assert gemini.quota_detail("429 RESOURCE_EXHAUSTED:  too   many") == "429 RESOURCE_EXHAUSTED: too many"
+
+
+DAILY_429 = ("You exceeded your current quota, please check your plan and billing details. For more "
+             "information on this error, head to: https://aistudio.google.com/docs/rate-limits.\n* Quota "
+             "exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, "
+             "limit: 20, model: gemini-3.8-flash, description: Generate content requests per day limit "
+             "exceeded on Free Tier. See https://aistudio.google.com/docs/")
+BARE_429 = "Resource has been exhausted (e.g. check quota)."
+
+
+def http_429(monkeypatch, message):
+    import urllib.error
+
+    def limited(*a, **k):
+        body = json.dumps({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": message}}).encode()
+        raise urllib.error.HTTPError("u", 429, "Too Many Requests", {}, io.BytesIO(body))
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", limited)
+
+
+def test_bare_429_is_busy_not_the_daily_limit(monkeypatch):
+    # 4 Dec 05:27 UTC: this bare answer ended the deep Researcher chain at 301/350 calls ("Gemini calls
+    # left today: 0. No new run."), yet Flash-Lite served the Watcher at 07:07, the same Pacific day.
+    http_429(monkeypatch, BARE_429)
+    with pytest.raises(gemini.Busy) as e:
+        gemini._http_post("https://example.invalid/x", {}, "k")
+    assert isinstance(e.value, gemini.Transient) and not isinstance(e.value, gemini.BudgetReached)
+    # Google's real daily answer (1 Dec, Flash) still ends that model's day
+    http_429(monkeypatch, DAILY_429)
+    with pytest.raises(gemini.BudgetReached):
+        gemini._http_post("https://example.invalid/x", {}, "k")
+    # and a per-minute answer still waits the time Google asks for
+    http_429(monkeypatch, "Quota exceeded for metric: x, limit: 15, description: requests per minute. "
+                          "Please retry in 12.5s.")
+    with pytest.raises(gemini.RateLimited) as e:
+        gemini._http_post("https://example.invalid/x", {}, "k")
+    assert not isinstance(e.value, gemini.Busy) and e.value.wait == 12.5
+
+
+def test_busy_429_waits_retries_and_keeps_the_model(tmp_path, capsys):
+    n = []
+
+    def post(url, body, key):
+        n.append(url)
+        if len(n) == 1:
+            raise gemini.Busy(f"busy (429 without a quota named): 429 RESOURCE_EXHAUSTED: {BARE_429}", 30.0)
+        return ok_answer({"ok": 8})
+    waits = []
+    g = gemini.Gemini(["lite"], 350, "researcher", api_key="K", usage=usage(tmp_path), http_post=post,
+                      sleep=waits.append)
+    assert g.generate_json([], "p", {}) == ({"ok": 8}, "lite")
+    assert waits == [31.0] and len(n) == 2
+    assert g.usage.used("researcher") == 1 and g.remaining() == 349    # the busy answer is refunded
+    assert g.generate_json([], "p", {})[0] == {"ok": 8}                # the model is still asked
+    out = capsys.readouterr().out
+    assert out.count("without naming a quota") == 1 and "Resource has been exhausted" in out
+
+
+def test_busy_429_all_day_fails_the_request_but_never_ends_the_day(tmp_path):
+    def post(url, body, key):
+        raise gemini.Busy(f"busy (429 without a quota named): {BARE_429}", 30.0)
+    g = gemini.Gemini(["lite"], 350, "researcher", api_key="K", usage=usage(tmp_path), http_post=post,
+                      sleep=lambda s: None, retry_wait=45)
+    with pytest.raises(gemini.Transient):      # Researcher: the Short is left for a later run
+        g.generate_json([], "p", {})
+    assert g.usage.used("researcher") == 0 and g.calls_this_run == 0
+    assert g.remaining() == 350                # a deep run that analysed something may start the next one

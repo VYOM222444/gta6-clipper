@@ -39,12 +39,19 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -z "${{ inputs.from_trigger }}" ]; then
             echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          last=""
-          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/watcher.yml/runs?status=success&per_page=8" -q '.workflow_runs[].id'); do
-            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -q '.jobs[] | select(.name=="watch" and .conclusion=="success") | .started_at')
+          # GitHub's API sometimes answers 502 (4 Dec: it killed Scout's guard and skipped a chain): each
+          # call is tried 3 times; if GitHub still fails, run anyway.
+          api() { for wait in 5 15 0; do out=$(gh api "$@") && { printf '%s\n' "$out"; return 0; }; [ "$wait" = 0 ] && return 1; sleep "$wait"; done; }
+          last=""; ok=1
+          ids=$(api "repos/$GITHUB_REPOSITORY/actions/workflows/watcher.yml/runs?status=success&per_page=8" -q '.workflow_runs[].id') || ok=0
+          for id in $ids; do
+            last=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -q '.jobs[] | select(.name=="watch" and .conclusion=="success") | .started_at') || { ok=0; break; }
             [ -n "$last" ] && break
           done
-          if [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt $(( 2 * 3600 )) ]; then
+          if [ "$ok" = 0 ]; then
+            echo "GitHub's API failed 3 times, the last run can't be checked: running anyway."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$last" ] && [ $(( $(date +%s) - $(date -d "$last" +%s) )) -lt $(( 2 * 3600 )) ]; then
             echo "Last real run started $last (< 2 h ago): skipping."
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
@@ -91,4 +98,10 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/gatekeeper.yml/dispatches" -f ref="$GITHUB_REF_NAME"
+        run: |
+          # 3 tries: one GitHub API 502 must not stop the chain
+          for i in 1 2 3; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/gatekeeper.yml/dispatches" -f ref="$GITHUB_REF_NAME" && exit 0
+            sleep 15
+          done
+          exit 1
