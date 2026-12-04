@@ -28,3 +28,12 @@ def test_unposted_older_than_7_days_deleted(tmp_path):
         (tmp_path / f).write_text("x")
     assert cleanup_posted(tmp_path, [], unposted_days=7, today=date(2026, 11, 29)) == 2
     assert (tmp_path / "2026-11-25/a/2026-11-25-05.mp4").exists()
+
+
+def test_cleanup_also_finds_the_clips_folder(tmp_path):
+    for f in ["clips/2026-12-04/a/2026-12-04-01.mp4", "clips/2026-12-04/a/2026-12-04-01.txt",
+              "clips/_debug/2026-12-04/2026-12-04-01.jpg", "clips/2026-12-04/a/2026-12-04-02.mp4", "cookies.txt"]:
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("x")
+    assert cleanup_posted(tmp_path, [{"batch_id": "2026-12-04-01"}]) == 3
+    assert (tmp_path / "clips/2026-12-04/a/2026-12-04-02.mp4").exists() and (tmp_path / "cookies.txt").exists()

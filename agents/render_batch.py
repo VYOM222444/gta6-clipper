@@ -104,8 +104,12 @@ def is_bot_block(text):
     return BOT_CHECK in (text or "") and "bot" in (text or "")
 
 
+CLIPS = "clips"   # 4 Dec (owner): clips + previews live in <output_dir>/clips/, the one folder shared by link
+                  # (so Claude can download and watch them); cookies.txt etc. stay private in <output_dir>
+
+
 def output_paths(output_dir, row, day):
-    folder = Path(output_dir) / day / row["brand"]
+    folder = Path(output_dir) / CLIPS / day / row["brand"]
     return folder / f"{row['batch_id']}.mp4", folder / f"{row['batch_id']}.txt"
 
 
@@ -277,16 +281,16 @@ def remove_music(src, work, ecfg):
 
 def save_preview(video, ass_path, chunks, cfg, row, day):
     """Debug copy for checking a clip without opening it: one small frame (in the middle of the
-    first caption, else at 3 s) + the subtitle file -> <output_dir>/_debug/<day>/. Never fails the clip."""
+    first caption, else at 3 s) + the subtitle file -> <output_dir>/clips/_debug/<day>/. Never fails the clip."""
     try:
-        dbg = Path(cfg["output_dir"]) / "_debug" / day
+        dbg = Path(cfg["output_dir"]) / CLIPS / "_debug" / day
         dbg.mkdir(parents=True, exist_ok=True)
         t = (chunks[0]["start"] + chunks[0]["end"]) / 2 if chunks else 3.0
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{max(t, 0.1):.2f}", "-i", str(video),
                         "-frames:v", "1", "-vf", "scale=540:-2", str(dbg / f"{row['batch_id']}.jpg")],
                        capture_output=True, timeout=60)
         shutil.copy(str(ass_path), str(dbg / f"{row['batch_id']}.ass.txt"))
-        print(f"  {row['batch_id']}: {sum(1 for c in chunks)} caption chunks; preview in _debug/{day}/")
+        print(f"  {row['batch_id']}: {sum(1 for c in chunks)} caption chunks; preview in {CLIPS}/_debug/{day}/")
     except Exception as e:
         print(f"  note: preview not saved ({e})")
 
@@ -591,7 +595,9 @@ def cleanup_posted(output_dir, posted_rows, keep=(), unposted_days=None, today=N
             return unposted_days is not None and (today - datetime.strptime(bid[:10], "%Y-%m-%d").date()).days > unposted_days
         except ValueError:
             return False
-    for f in list(root.glob("*/*/*")) + list(root.glob("_debug/*/*")):
+    files = [*root.glob("*/*/*"), *root.glob("_debug/*/*"),                 # before 4 Dec
+             *root.glob(f"{CLIPS}/*/*/*"), *root.glob(f"{CLIPS}/_debug/*/*")]   # from 4 Dec
+    for f in files:
         bid = f.name.split(".")[0]
         if bid not in keep and (bid in posted or old(bid)) and f.is_file() and f.suffix in (".mp4", ".txt", ".jpg"):
             try:
@@ -693,7 +699,7 @@ def main():
             ok += 1
         else:
             print(f"  {row['batch_id']}: {result}")
-    print(f"Rendered {ok}/{len(todo)}. Clips are in Google Drive -> {cfg['output_dir']}")
+    print(f"Rendered {ok}/{len(todo)}. Clips are in Google Drive -> {Path(cfg['output_dir']) / CLIPS}")
     return 0 if ok == len(todo) else 1
 
 

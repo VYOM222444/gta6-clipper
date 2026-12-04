@@ -452,7 +452,7 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   gameplay zoomed 1.25x and centred, top title label (brand accent box), hook text over the
   video for 2.5 s, 3-word uppercase captions under the video with one keyword in the accent
   colour, "via @creator" credit, loudnorm -14 LUFS, x264 veryfast crf 20 -> Drive
-  `<output_dir>/<date>/<brand>/<batch_id>.mp4` + `.txt` (title, description, hashtags,
+  `<output_dir>/clips/<date>/<brand>/<batch_id>.mp4` + `.txt` (title, description, hashtags,
   source link). Batch columns added: output_path, rendered_at, template_version; statuses
   written with one batched update per clip (`sheets.set_values`). 5 brand templates v1
   (accents: Wasted Again FF3B30, Neon Wanted FF2BD6, Mission Failed (now Busted Again) FF9500, Neon Getaway
@@ -1241,3 +1241,17 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   the 3 Dec batch: 11 of 14 clips have stickers; the Watcher picked the VI logo for 11 of 14, owner keeps it for
   the test; hook emoji now max 2 of the same per batch, PR #82).
 
+- 2026-12-04 (clips folder + yellow keyword fix): (1) Owner allowed drive.google.com,
+  drive.usercontent.google.com and *.googleusercontent.com in claude.ai Settings > Capabilities so Claude's
+  workspace can download clips. Renders now save to `GTA6 Clipper/clips/<date>/<brand>/` and previews to
+  `GTA6 Clipper/clips/_debug/<date>/` (render_batch.CLIPS); the owner shares ONLY the `clips` folder as
+  "Anyone with the link can view" (never the whole GTA6 Clipper folder: cookies.txt is a login). Claude then
+  finds file ids with the Drive connector and downloads `https://drive.usercontent.google.com/download?id=<id>&export=download`.
+  cleanup_posted looks in both the old and the new folders. (2) Bug: with one-word captions (on for good
+  since 3 Dec) the yellow keyword (#FFD60A, style_force) never showed, because each chunk is one word.
+  `render.phrase_keywords` groups the words into short phrases (sentence end / 0.45 s pause / 4 words) and
+  colours each phrase's keyword_index word; word_by_word style uses it too. (3) Found in the 3 Dec review,
+  NOT fixed yet (owner to decide): clips end 1.5 s after the LOUDEST sound (edits.plan end_after_payoff,
+  min 8 s), then the loop ending's "natural" window (loop_window) can trim to ~6 s, so 5 of 8 clips
+  (01/04/06/08/09) lost the Watcher's real payoff (e.g. 06's tip at 12-18 s, clip ends at 6.0 s). No stickers,
+  logo or hook emoji appeared on 3 Dec either: most likely USE_SKILLS was not "stickers" (stickers share 0.0).
