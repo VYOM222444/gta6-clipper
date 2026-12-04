@@ -161,7 +161,7 @@
       "Anton": "https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf",
       "Poppins": "https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Bold.ttf",
       "Noto Sans Devanagari": "https://github.com/google/fonts/raw/main/ofl/notosansdevanagari/NotoSansDevanagari%5Bwdth,wght%5D.ttf",
-      "Noto Color Emoji": "https://github.com/googlefonts/noto-emoji/raw/main/fonts/NotoColorEmoji.ttf"
+      "Noto Color Emoji": "https://github.com/googlefonts/noto-emoji/raw/main/2D/fonts/NotoColorEmoji.ttf"
     },
     "max_clips_per_run": 10,
     "edits": {
