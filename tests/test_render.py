@@ -87,7 +87,7 @@ def test_output_paths_and_post_text():
     row = {"batch_id": "2026-11-20-01", "brand": "neon_wanted", "title": "T", "description": "D",
            "hashtags": "#GTA6", "video_id": "v", "start_s": "5"}
     mp4, txt = render_batch.output_paths("/d", row, "2026-11-20")
-    assert str(mp4) == "/d/2026-11-20/neon_wanted/2026-11-20-01.mp4" and txt.suffix == ".txt"
+    assert str(mp4) == "/d/clips/2026-11-20/neon_wanted/2026-11-20-01.mp4" and txt.suffix == ".txt"
     text = render.post_text(row)
     assert "TITLE:\nT" in text and "https://youtu.be/v?t=5" in text
 
@@ -229,3 +229,25 @@ def test_centre_share():
     assert reframe.centre_share([], 1920, 1080) == 1.0
     path = [(i, 0.5) for i in range(9)] + [(9, 0.95)]
     assert abs(reframe.centre_share(path, 1920, 1080) - 0.9) < 1e-9
+
+
+def test_one_word_captions_get_a_yellow_word_per_phrase():
+    words = [w("the", 0, .2), w("cops", .25, .5), w("flipped", .55, .9), w("the", .95, 1.1), w("car.", 1.15, 1.5),
+             w("no", 2.5, 2.7), w("way", 2.75, 3.0)]
+    chunks = render.chunk_words(words, max_words=1)
+    marked = render.phrase_keywords(chunks)
+    texts = [chunks[ci]["words"][wi] for ci, wi in marked]
+    assert texts == ["flipped"]          # one per phrase, "no way" has no strong word
+    hl, white = render.ass_color("FFD60A"), render.ass_color("FFFFFF")
+    ev = render.caption_events(chunks, {"captions": "pop", "caption_keyword_color": True},
+                               {"uppercase": True, "size": 130}, hl, white, 10)
+    coloured = [t for _, _, t in ev if hl in t]
+    assert len(coloured) == 1 and "FLIPPED" in coloured[0]
+
+
+def test_word_by_word_style_also_colours_one_word_per_phrase():
+    chunks = render.chunk_words([w("the", 0, .3), w("cops", .35, .6), w("flipped", .65, 1.0)])
+    hl = render.ass_color("FFD60A")
+    ev = render.caption_events(chunks, {"captions": "word_by_word", "caption_keyword_color": True},
+                               {"uppercase": True, "size": 130}, hl, render.ass_color("FFFFFF"), 10)
+    assert [t for _, _, t in ev if hl in t] and sum(hl in t for _, _, t in ev) == 1

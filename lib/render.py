@@ -183,19 +183,49 @@ def script_font(text, size=None):
     return f"{{\\fn{DEVANAGARI_FONT}\\fsp0\\b1{fs}}}"
 
 
+def phrase_keywords(chunks, max_words=4, pause=0.45):
+    """{(chunk index, word index)} to colour when words come one at a time (word_by_word style or
+    one-word captions): words are grouped into short phrases (sentence end, a pause or max_words) and
+    each phrase gets its keyword_index word. 4 Dec fix: one-word captions never showed the yellow word."""
+    flat = []
+    for ci, c in enumerate(chunks):
+        times = c.get("times") or [(c["start"], c["end"])] * len(c["words"])
+        flat += [(ci, wi, w, t) for wi, (w, t) in enumerate(zip(c["words"], times))]
+    marked, cur = set(), []
+
+    def close():
+        k = keyword_index([x[2] for x in cur]) if cur else None
+        if k is not None:
+            marked.add((cur[k][0], cur[k][1]))
+    for x in flat:
+        if cur and (len(cur) >= max_words or x[3][0] - cur[-1][3][1] > pause
+                    or re.search(r"[.!?]$", cur[-1][2])):
+            close()
+            cur = []
+        cur.append(x)
+    close()
+    return marked
+
+
 def caption_events(chunks, style, cap, hl, white, duration):
     """Caption Dialogue texts: [(start, end, text)]. word_by_word shows one word at a time."""
     out = []
-    for c in chunks:
+    color = bool(style.get("caption_keyword_color"))
+    one_at_a_time = style.get("captions") == "word_by_word" or all(len(c["words"]) <= 1 for c in chunks)
+    marked = phrase_keywords(chunks) if color and one_at_a_time else set()
+    for ci, c in enumerate(chunks):
         if c["start"] >= duration:
             break
         words = [w.upper() if cap.get("uppercase") else w for w in c["words"]]
         if style.get("captions") == "word_by_word" and c.get("times"):
-            for w, (a, b) in zip(words, c["times"]):
+            for wi, (w, (a, b)) in enumerate(zip(words, c["times"])):
                 if a < duration:
-                    out.append((a, min(b, duration), [w], None))
+                    out.append((a, min(b, duration), [w], 0 if (ci, wi) in marked else None))
             continue
-        k = keyword_index(c["words"]) if style.get("caption_keyword_color") else None
+        if one_at_a_time:
+            k = 0 if (ci, 0) in marked else None
+        else:
+            k = keyword_index(c["words"]) if color else None
         out.append((c["start"], min(c["end"], duration), words, k))
     lines = []
     for a, b, words, k in out:
