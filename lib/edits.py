@@ -103,6 +103,9 @@ def plan(duration, payoff, hits, flags, cfg):
     end = duration
     if flags.get("end_after_payoff") and payoff is not None:
         end = min(duration, max(payoff + cfg.get("tail_seconds", 1.5), cfg.get("min_seconds", 8)))
+        # 4 Dec (owner): the Watcher already ends each moment right after its real payoff; the loudest
+        # sound is often NOT the payoff (3 Dec: 5 of 8 clips lost it). Trim at most end_max_trim s.
+        end = max(end, round(duration - cfg.get("end_max_trim", 1.0), 2))
     zooms = []
     if flags.get("zoom"):
         pts = sorted(set([h for h in hits if h < end - 0.5] + ([payoff] if payoff is not None and payoff < end else [])))
@@ -464,17 +467,21 @@ def loop_cmd(src, dst, start, end, has_audio=True, fade=0.03):
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart", str(dst)]
 
 
-def loop_window(p, duration, tail=2.0, min_end=None):
+def loop_window(p, duration, tail=2.0, min_end=None, max_trim=None):
     """Where a looped clip may end, in seconds of the finished clip: from just after the payoff
     (+ freeze) to `tail` s later, so it always 'ends right after the payoff' (owner chose this over
     running on until the scene looks like the start, 27 Nov). No payoff known -> the last `tail` s.
     `min_end` (29 Nov fix: 28 Nov batch had 4-5 s clips because an early shout was taken as the
     payoff): a loop never ends before it; a payoff that early -> the clip's own last `tail` s."""
+    if max_trim is not None:   # 4 Dec (owner): keep the Watcher's moment, the loop may end at most max_trim s early
+        tail = min(tail, max_trim)
     natural = (round(max(0.0, duration - tail), 2), round(duration, 2))
     if p.get("payoff") is None:
         return natural
     lo = p["payoff"] + (p["freeze"][1] if p.get("freeze") else 0) + 0.3   # after the freeze too
     if min_end is not None and lo < min(min_end, duration - tail):
+        return natural
+    if max_trim is not None and lo < duration - max_trim:
         return natural
     return round(lo, 2), round(min(duration, lo + tail), 2)
 

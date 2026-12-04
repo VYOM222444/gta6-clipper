@@ -1276,3 +1276,10 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   min 8 s), then the loop ending's "natural" window (loop_window) can trim to ~6 s, so 5 of 8 clips
   (01/04/06/08/09) lost the Watcher's real payoff (e.g. 06's tip at 12-18 s, clip ends at 6.0 s). No stickers,
   logo or hook emoji appeared on 3 Dec either: most likely USE_SKILLS was not "stickers" (stickers share 0.0).
+- 2026-12-04 (clip end fix, owner: "yeah do it"): the Watcher's moment is kept. `edits.plan` (end_after_payoff),
+  the finished-sentence end and the loop ending (`loop_window(..., max_trim)`) may now take at most
+  `edits.end_max_trim` (1.0 s) off the end of the moment. Before, the loudest sound was taken as the payoff
+  (+1.5 s, min 8 s) and the loop's natural window trimmed 2 more seconds: 3 Dec clips 01/04/06/08/09 came out
+  6-7 s and lost the real payoff. Next: teach the Watcher (rulebook from Kallaway + coaches + owner's taste,
+  owner approves; hard rules; daily self-learning from an approved creator list, rules suggested daily and
+  approved by the owner; backtest on the 2 Dec / 3 Dec videos before going live).

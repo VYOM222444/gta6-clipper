@@ -23,9 +23,10 @@ def test_analyze_finds_payoff_and_hits():
 
 def test_plan_all_effects():
     p = edits.plan(14.0, 9.25, [4.0, 9.0], ALL, CFG)
-    assert p["end"] == 10.75 and p["zooms"] == [4.0, 9.0] and p["replay"] == (8.05, 10.05)
-    assert p["impacts"] == [9.25, 13.15]           # payoff + payoff again inside the slow replay
-    assert 10.45 in p["whooshes"]                   # into the replay
+    assert p["end"] == 13.0                         # 4 Dec: at most 1 s off the Watcher's 14 s moment
+    assert p["zooms"] == [4.0, 9.0] and p["replay"] == (8.05, 10.05)
+    assert p["impacts"] == [9.25, 15.4]            # payoff + payoff again inside the slow replay
+    assert 12.7 in p["whooshes"]                    # into the replay
 
 
 def test_plan_nothing_on():
@@ -282,3 +283,18 @@ def test_deadair_v3_min_cut_and_pads():
     keep = edits.word_gaps(words_at(spans), talk_track(20, spans), None, cfg)
     assert keep[0] == (0.88, 2.68)        # 0.45 s gap -> 0.15 s cut is under 0.2: left alone
     assert keep[1][0] == 3.38             # 0.18 s after "b", 0.12 s before "c"
+
+
+def test_end_keeps_the_watchers_moment():
+    flags = {"end_after_payoff": True}
+    cfg = {"tail_seconds": 1.5, "min_seconds": 8, "end_max_trim": 1.0}
+    p = edits.plan(20.0, 4.5, [], flags, cfg)           # loud early sound: 3 Dec clip 06 ended at 6.0 s
+    assert p["end"] == 19.0
+    assert edits.plan(10.0, 9.0, [], flags, cfg)["end"] == 10.0
+
+
+def test_loop_trims_at_most_max_trim():
+    # 3 Dec: an 8 s cut looped down to ~6 s; now the loop may only take the last second
+    assert edits.loop_window({"payoff": 4.5, "freeze": (4.5, 0.6)}, 20, 2.0, 14, 1.0) == (19.0, 20.0)
+    assert edits.loop_window({"payoff": 18.5, "freeze": None}, 20, 2.0, 14, 1.0) == (19.0, 20.0)
+    assert edits.loop_window({"payoff": None}, 20, 2.0, None, 1.0) == (19.0, 20.0)

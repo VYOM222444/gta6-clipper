@@ -412,7 +412,8 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
     if words is None:
         words, lang = transcriber.words(used) if has_audio else ([], "")
     if plan and flags.get("deadair") and words:
-        min_end = max(edits.loop_min_end(plan["end"], ecfg), (plan.get("payoff") or 0) + 0.5)
+        min_end = max(edits.loop_min_end(plan["end"], ecfg), (plan.get("payoff") or 0) + 0.5,
+                      plan["end"] - ecfg.get("end_max_trim", 1.0))   # 4 Dec: never more than ~1 s off the end
         new_end = edits.sentence_end(words, plan["end"], min_end)
         if new_end < plan["end"]:
             print(f"  {row['batch_id']}: ends on a finished sentence: {plan['end']} -> {new_end} s")
@@ -512,7 +513,8 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
             looped = work / f"{row['batch_id']}.loop.mp4"
             _, _, tdur, t_audio = probe(tmp)
             frames, lfps = reframe.read_gray(tmp, ecfg.get("loop_fps", 10), 48)
-            lo, hi = edits.loop_window(plan, tdur, ecfg.get("loop_tail", 2.0), edits.loop_min_end(tdur, ecfg))
+            lo, hi = edits.loop_window(plan, tdur, ecfg.get("loop_tail", 2.0), edits.loop_min_end(tdur, ecfg),
+                                       ecfg.get("end_max_trim", 1.0))
             pts = edits.loop_points(frames, lfps, lo, hi, ecfg.get("loop_max_start", 0.5))
             p3 = (subprocess.run(edits.loop_cmd(tmp, looped, pts[0], pts[1], t_audio), capture_output=True, text=True)
                   if pts else None)
