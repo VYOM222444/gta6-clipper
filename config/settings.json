@@ -177,6 +177,8 @@
       "max_zooms": 4,
       "tail_seconds": 1.5,
       "min_seconds": 8,
+      "end_max_trim": 1.0,
+      "_end_max_trim_note": "4 Dec (owner): keep the Watcher's whole moment; the payoff cut, sentence end and loop may take at most this many seconds off the end (3 Dec: loudest-sound cut + loop chopped 5 of 8 clips to 6-7 s, before the real payoff).",
       "replay_before": 1.2,
       "replay_after": 0.8,
       "replay_speed": 0.5,
