@@ -1283,3 +1283,19 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   6-7 s and lost the real payoff. Next: teach the Watcher (rulebook from Kallaway + coaches + owner's taste,
   owner approves; hard rules; daily self-learning from an approved creator list, rules suggested daily and
   approved by the owner; backtest on the 2 Dec / 3 Dec videos before going live).
+- 2026-12-05 (health check): all 55 runs green (chain 4/4 + 2 live-mode chains, LiveChat grew again on 4 Dec: 2
+  streams; Decider 4 Dec = 16 clips; Watcher 6 moments, 5 ready, all with trick_fit + kallaway, using 8 of 45 calls;
+  ~440 Shorts analysed). (1) Google's Flash-Lite daily 429 ("limit: 500") came at 16:58 UTC 4 Dec while our counters
+  said ~260 (Researcher 259 + Decider 1): that day ~70 Shorts got a 503 "high demand" twice in the deep runs, and on
+  29 Nov-3 Dec (no 503s) the Researcher's 350 + the others never met the limit, so Google counts 503 answers. Refunded,
+  they let the Researcher use up the pool it shares with the Watcher's fallback and the Decider (the 22:46 and 02:02 runs
+  then got 429s: 8 and 4 analyses). `Gemini(count_unavailable=True)` counts 503s; the Researcher sets it
+  (`gemini.researcher.count_503`), so it stops at 350 real requests and leaves ~150; the Watcher and the Decider still
+  refund 503s (their few calls must survive a busy hour). (2) The Watcher sent Signals windows past the video's end and
+  Gemini answered 400 "the file or media data is empty, corrupted, or malformed", failing the whole call: 21 Nov
+  JVXbhH7NRGw (window 45 s after the end), 28 Nov 0ILzDd0o3AI (1 of 5 windows 27 s after the end: 4 good windows lost),
+  5 Dec F3GuK7d1jlo (32,735-32,775 s on a 32,751 s stream, asked twice). Not an unprocessed recording, as thought on
+  3 Dec. `watcher.fit_windows` moves a window that runs past the end back inside (same length, ends at the end;
+  duplicates dropped; unknown duration: unchanged); 6 windows that ended up to 23 s past the end but started >= 27 s
+  inside had always worked. 361 tests. Owner side: last posts 2 Dec (3 Dec batch rendered, 4 Dec not); emoji / sticker
+  pop-ups #1 viral for stream clips (50% vs 23%): the skill is built (2 Dec) but still OFF and untested.

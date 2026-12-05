@@ -118,6 +118,31 @@ def test_busy_model_falls_back_and_is_not_counted(tmp_path):
     assert g.models == ["flash", "lite"]                             # busy != removed
 
 
+def test_count_unavailable_counts_503s_like_google(tmp_path):
+    # 4 Dec: Google's Flash-Lite "limit: 500" came when our Researcher counter said ~260, after ~70
+    # Shorts got a 503 twice (29 Nov-3 Dec, without 503s, 350 calls never met the limit): Google counts
+    # 503 answers. A caller with count_unavailable=True counts them too; the default still refunds them.
+    n = []
+
+    def post(url, body, key):
+        n.append(url)
+        if len(n) <= 2:
+            raise gemini.Unavailable("503 UNAVAILABLE: This model is currently experiencing high demand.")
+        return ok_answer({"ok": 1})
+    g = gemini.Gemini(["lite"], 10, "researcher", api_key="K", usage=usage(tmp_path), http_post=post,
+                      retry_wait=0, sleep=lambda s: None, count_unavailable=True)
+    with pytest.raises(gemini.Transient):
+        g.generate_json([], "p", {})          # 503, second round 503: given up, both counted
+    assert g.usage.used("researcher") == 2 and g.calls_this_run == 2
+    assert g.generate_json([], "p", {})[0] == {"ok": 1}
+    assert g.usage.used("researcher") == 3 and g.remaining() == 7
+    n[:] = ["first"]                          # next request: one 503, then an answer
+    plain = gemini.Gemini(["lite"], 10, "watcher", api_key="K", usage=usage(tmp_path), http_post=post,
+                          retry_wait=0, sleep=lambda s: None)
+    assert plain.generate_json([], "p", {})[0] == {"ok": 1}
+    assert len(n) == 3 and plain.usage.used("watcher") == 1   # Watcher / Decider: the 503 is refunded
+
+
 def test_all_busy_waits_then_second_round(tmp_path):
     n = []
 
