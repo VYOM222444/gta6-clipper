@@ -511,3 +511,49 @@ def test_deep_chain_stops_when_google_says_daily_quota_is_used(monkeypatch, tmp_
         assert not flag.exists()                       # backlog left, counter says 346 left: still no chain
     finally:
         flag.unlink(missing_ok=True)
+
+
+def test_deep_run_counts_gemini_503s_because_google_does(monkeypatch, tmp_path):
+    """4 Dec: ~70 Shorts got 503 'high demand' twice; refunded, our counter said ~260 when Google
+    answered "limit: 500" (16:58 UTC), and the 22:46 / 02:02 runs got 429s. The Researcher counts 503s."""
+    import threading
+    from lib import gemini
+    from lib.config import REPO_ROOT
+    from tests.fakes import FakeSpreadsheet
+
+    def tab(name, rows):
+        head = TABS[name]
+        return FakeWorksheet(name, [head] + [[str(r.get(h, "")) for h in head] for r in rows])
+    ts = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    research = [{"research_id": f"vid{i:08d}", "video_id": f"vid{i:08d}", "label": lab, "views": 100000,
+                 "length_s": 30, "collected_at": ts, "title": "GTA 6 funny", "age_days": 4}
+                for i, lab in enumerate(["winner"] * 10 + ["average"] * 10)]
+    ss = FakeSpreadsheet([tab("Research", research), tab("Playbook", []), tab("Examples", [])])
+    lock, sent = threading.Lock(), []
+
+    def post(url, body, key):
+        with lock:
+            sent.append(url)
+            busy = len(sent) % 2 == 0
+        if busy:   # Google is short of capacity for every other request
+            raise gemini.Unavailable("503 UNAVAILABLE: This model is currently experiencing high demand.")
+        return {"candidates": [{"content": {"parts": [{"text": json.dumps(
+            {"hook_type": "action_first", "format": "stream_clip", "content_type": "chaos"})}]}}]}
+    real = gemini.Gemini
+    counter = tmp_path / "u.json"
+
+    def make(models, budget, bucket, **k):   # the Researcher's own settings, fake Google
+        k.update(api_key="K", usage=gemini.Usage(counter), http_post=post, retry_wait=None,
+                 requests_per_minute=None)
+        return real(models, budget, bucket, **k)
+    monkeypatch.setattr(sheets, "get_client", lambda: None)
+    monkeypatch.setattr(sheets, "open_sheet", lambda c, i: ss)
+    monkeypatch.setattr(researcher, "Gemini", make)
+    flag = REPO_ROOT / "data" / ".deep_continue"
+    try:
+        assert researcher.main(["deep"]) in (0, None)
+        done = [r for r in sheets.read_records(ss.worksheet("Research")) if r.get("model")]
+        assert len(sent) == 20 and len(done) == 10       # the 10 busy ones wait for a later run
+        assert gemini.Usage(counter).used("researcher") == 20   # every request Google counted
+    finally:
+        flag.unlink(missing_ok=True)

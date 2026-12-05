@@ -954,7 +954,8 @@ def main(argv=None):
         try:
             gem = Gemini(gcfg["models"], gcfg["daily_budget"], "researcher", usage=Usage(USAGE_FILE),
                          retry_wait=rules["watcher"].get("retry_wait_seconds", 45),
-                         requests_per_minute=gcfg.get("requests_per_minute"))
+                         requests_per_minute=gcfg.get("requests_per_minute"),
+                         count_unavailable=gcfg.get("count_503", True))
         except GeminiError as e:
             print(f"RESEARCHER FAILED: {e}")
             return 1

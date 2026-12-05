@@ -102,6 +102,26 @@ def fmt_time(s):
 
 # --- choosing work -------------------------------------------------------------------------
 
+def fit_windows(windows, duration):
+    """Keep every Signals window inside the video. Gemini answers 400 "the file or media data is
+    empty, corrupted, or malformed" when a window starts after (or just before) the video's end, and
+    with several windows in one call the whole call fails: 21 Nov JVXbhH7NRGw (window 45 s after the
+    end of a 13,019 s video), 28 Nov 0ILzDd0o3AI (1 of its 5 chat windows started 27 s after the end:
+    all 5 lost), 5 Dec F3GuK7d1jlo (32,735-32,775 s on a 32,751 s stream, asked twice). Chat bins
+    count from the broadcast start and comment timestamps can point at a stream's last seconds, so a
+    window can run past the recording's end; windows that end a few seconds past it but start well
+    inside always worked. A window running past the end is moved back to end at the end, keeping its
+    length (at most the whole video); duplicates are dropped. Unknown duration (0): unchanged."""
+    out = []
+    for s, e in sorted(windows):
+        if duration > 0 and e > duration:
+            length = min(e - s, duration)
+            s, e = max(duration - length, 0.0), duration
+        if (s, e) not in out:
+            out.append((s, e))
+    return sorted(out)
+
+
 def pick_jobs(candidates, moments, rules):
     w, sc = rules["watcher"], rules["scout"]
     cand = {}
@@ -122,7 +142,8 @@ def pick_jobs(candidates, moments, rules):
         rows = rows[: w["max_windows_per_call"]]
         prio = _f(rows[0].get("strength")) * (1 + math.log10(1 + _f(c.get("score"))))
         jobs.append({"candidate": c, "signal_rows": rows, "priority": prio,
-                     "windows": sorted((_f(r["start_s"]), _f(r["end_s"])) for r in rows)})
+                     "windows": fit_windows([(_f(r["start_s"]), _f(r["end_s"])) for r in rows],
+                                            _f(c.get("duration_s")))})
     jobs.sort(key=lambda j: j["priority"], reverse=True)
 
     whole = []

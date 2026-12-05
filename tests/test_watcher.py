@@ -277,3 +277,55 @@ def test_dropped_connection_does_not_crash_the_run(tmp_path, monkeypatch):
     assert wsig == {"c-300": "watched"}           # a's windows stay pending for the next run
     assert [r["video_id"] for r in rows] == ["c"]
     assert any("a: connection dropped" in n and "retry next run" in n for n in notes)
+
+
+def test_fit_windows_keeps_windows_inside_the_video():
+    # real cases: F3GuK7d1jlo 5 Dec (32,751 s stream), 0ILzDd0o3AI 28 Nov (24,953 s, 5 chat windows)
+    assert watcher.fit_windows([(32735.0, 32775.0)], 32751.0) == [(32711.0, 32751.0)]
+    five = [(24980.0, 25050.0), (20320.0, 20370.0), (23990.0, 24040.0), (23357.0, 23397.0), (24545.0, 24585.0)]
+    assert watcher.fit_windows(five, 24953.0) == [(20320.0, 20370.0), (23357.0, 23397.0), (23990.0, 24040.0),
+                                                  (24545.0, 24585.0), (24883.0, 24953.0)]
+    assert watcher.fit_windows([(100.0, 160.0)], 900.0) == [(100.0, 160.0)]           # inside: unchanged
+    assert watcher.fit_windows([(950.0, 990.0)], 0.0) == [(950.0, 990.0)]              # duration unknown
+    assert watcher.fit_windows([(870.0, 910.0), (890.0, 930.0)], 900.0) == [(860.0, 900.0)]  # same window once
+    assert watcher.fit_windows([(10.0, 60.0)], 30.0) == [(0.0, 30.0)]                  # video shorter than it
+
+
+def test_window_past_the_video_end_is_moved_inside_so_gemini_can_watch_it(monkeypatch, tmp_path):
+    # 5 Dec: the only window of F3GuK7d1jlo (DashieGames, 32,751 s) was 32,735-32,775 s: Gemini answered
+    # 400 "the file or media data is empty, corrupted, or malformed" in two runs (21 Nov JVXbhH7NRGw and
+    # 28 Nov 0ILzDd0o3AI the same, windows starting after the video's end). Real client and error parsing.
+    import io
+    import json
+    import urllib.error
+    from lib import gemini
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    sent = []
+
+    def google(req, timeout=None):
+        parts = json.loads(req.data)["contents"][0]["parts"]
+        wins = [(int(p["videoMetadata"]["startOffset"][:-1]), int(p["videoMetadata"]["endOffset"][:-1]))
+                for p in parts if "videoMetadata" in p]
+        sent.append(wins)
+        if any(s > 32751 - 20 for s, _ in wins):      # (almost) none of the window is in the video
+            err = json.dumps({"error": {"status": "INVALID_ARGUMENT", "message": "Unable to process input: "
+                                        "the file or media data is empty, corrupted, or malformed."}}).encode()
+            raise urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(err))
+        answer = {"moments": [gm(start=22, end=38)]}
+        return Resp(json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps(answer)}]}}]}).encode())
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", google)
+    gem = gemini.Gemini(["flash", "lite"], 10, "watcher", api_key="K",
+                        usage=gemini.Usage(tmp_path / "u.json", now=NOW), sleep=lambda s: None)
+    window = {**sig("F3GuK7d1jlo", 32735, 32775, 1, signal="comments"), "created_at": "2026-11-20T11:00:00Z"}
+    jobs = watcher.pick_jobs([cand("F3GuK7d1jlo", kind="live_vod", dur="32751.0", status="watch_wait")],
+                             [window], RULES)
+    rows, wsig, wvid, notes = watcher.run(gem, jobs, set(), set(), RULES, 8, NOW)
+    assert sent == [[(32711, 32751)]]                     # asked once, about the last 40 s of the video
+    assert wvid == {"F3GuK7d1jlo": "watched"} and wsig == {"F3GuK7d1jlo-32735": "watched"}
+    assert [(r["start_s"], r["end_s"]) for r in rows] == [(32733, 32749)]   # times map back correctly

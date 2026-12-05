@@ -88,7 +88,9 @@
       "parallel_calls": 4,
       "max_run_minutes": 15,
       "_note": "Flash-Lite has a much higher free limit than Flash (~500/day reported, shared with the Watcher's 30 fallback calls and the Decider). Own counter: data/gemini_usage_researcher.json",
-      "requests_per_minute": 12
+      "requests_per_minute": 12,
+      "count_503": true,
+      "_count_503_note": "Google counts 503 'high demand' answers against the daily limit (4 Dec: limit 500 hit at our count of ~260), so the Researcher counts them too and stops at 350 real requests, leaving the rest for the Watcher and the Decider."
     },
     "decider": {
       "models": [

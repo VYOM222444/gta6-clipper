@@ -8,8 +8,12 @@
 - Tries each model in the configured list; a 404 (unknown model name) drops it for the run,
   a 503 ("high demand") moves on to the next model for that request. If every model is
   busy, waits `retry_wait` seconds and tries the list once more.
-- 503s and per-minute 429s were not served, so they are NOT counted against the daily
-  budget; a per-minute 429 waits the time Google asks for (<= 60 s) and retries once.
+- Per-minute 429s are NOT counted against the daily budget; a per-minute 429 waits the time
+  Google asks for (<= 60 s) and retries once. 503s are not counted either, EXCEPT for callers that
+  pass count_unavailable=True (the Researcher): Google's daily free-tier request count includes
+  503 answers (4 Dec: Flash-Lite's "limit: 500" came at our count of ~260, after ~70 Shorts got a
+  503 twice; 29 Nov-3 Dec, with no 503s, the Researcher's 350 never met that limit). A big caller
+  that refunds them uses up the pool it shares with the Watcher and the Decider.
   A daily 429 stops the run (BudgetReached). Only a 429 that names a quota ("Quota exceeded for
   metric: ..., limit: 500") is the daily limit; a bare "Resource has been exhausted (e.g. check
   quota)" is Google short of capacity (Busy): waited out and retried like a per-minute 429.
@@ -63,8 +67,10 @@ class NotAccessible(GeminiError):
 
 # 400 answers that mean "this YouTube video has no playable copy (yet)", seen on live streams asked
 # about minutes / hours after they ended: 2 Dec RUglDhbZ7S4 ("The YouTube video cannot be processed:
-# no supported video format is available for it."), 28 Nov 0ILzDd0o3AI ("The file or media data is
-# empty, corrupted, or malformed."). Any other 400 is a bad request of ours: a plain GeminiError.
+# no supported video format is available for it."). "The file or media data is empty, corrupted, or
+# malformed." (21 Nov, 28 Nov, 5 Dec) turned out to be a Signals window past the video's end, which the
+# Watcher now moves inside (watcher.fit_windows); it stays here so a real case still waits and retries.
+# Any other 400 is a bad request of ours: a plain GeminiError.
 NOT_PROCESSED = ("video cannot be processed", "no supported video format", "media data is empty")
 
 
@@ -219,7 +225,8 @@ def extract_json(resp):
 class Gemini:
     def __init__(self, models, daily_budget, bucket, api_key=None, usage=None,
                  http_post=_http_post, retry_wait=30, sleep=time.sleep,
-                 requests_per_minute=None, clock=time.monotonic, model_budgets=None):
+                 requests_per_minute=None, clock=time.monotonic, model_budgets=None,
+                 count_unavailable=False):
         self.api_key = api_key if api_key is not None else os.environ.get(ENV_VAR, "")
         if not self.api_key:
             raise GeminiError(
@@ -238,6 +245,9 @@ class Gemini:
         # and they count as 0 calls left (our own counter can be lower than Google's)
         self._exhausted = set()
         self._busy_noted = set()   # models whose bare 429 ("busy") is already in the log this run
+        # count 503 answers as calls (Google does): for the Researcher, whose hundreds of calls a day
+        # share Flash-Lite's free daily limit with the Watcher's fallback and the Decider
+        self.count_unavailable = count_unavailable
         self.retry_wait = retry_wait
         self._sleep = sleep
         self._clock = clock
@@ -331,7 +341,8 @@ class Gemini:
                     raise
                 self._sleep(min(e.wait, 60) + 1)
             except Unavailable:
-                self._refund(model)
+                if not self.count_unavailable:
+                    self._refund(model)
                 raise
             except ModelNotFound:
                 self._refund(model)
