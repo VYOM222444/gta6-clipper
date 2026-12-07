@@ -52,7 +52,7 @@
     "watcher:gemini-flash-lite-latest": 6
   },
   "2026-12-07": {
-    "watcher": 0,
-    "watcher:gemini-flash-lite-latest": 2
+    "watcher": 1,
+    "watcher:gemini-flash-lite-latest": 5
   }
 }
