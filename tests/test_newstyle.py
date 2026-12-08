@@ -25,8 +25,9 @@ def test_clean_plan_times_limits_and_emoji():
 
 def test_framing_cuts_snap_to_words_and_zoom_spans():
     words = [W("a", 0.5, 0.7), W("b", 1.1, 1.3), W("c", 3.0, 3.2), W("d", 4.8, 5.0), W("e", 7.0, 7.2)]
-    cuts = ns.framing_cuts(words, 9.0, every=2.0)
+    cuts = ns.framing_cuts(words, 9.0, every=2.0, first=1.0)
     assert [c[0] for c in cuts][:3] == [1.1, 3.0, 4.8]
+    assert ns.framing_cuts(words, 9.0, every=2.0)[0][0] == 0.5    # round 1: first cut early (refs 0.23 s)
     assert cuts[1][1] == 1.7                       # silence before "c"
     spans = ns.zoom_spans(cuts, 9.0)
     assert spans[0] == (1.1, 3.0)

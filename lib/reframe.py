@@ -131,8 +131,9 @@ def detect_faces(frames):
     return found
 
 
-def stable_face(faces, n_frames, w, h, min_share=0.5, grid=0.08, max_size=0.25):
-    """The face that sits in the same off-centre spot in most frames (a facecam), or None."""
+def stable_face(faces, n_frames, w, h, min_share=0.5, grid=0.08, max_size=0.25, hits=None):
+    """The face that sits in the same off-centre spot in most frames (a facecam), or None.
+    hits: optional list that gets the frame indexes where that face was seen."""
     groups = {}
     for i, x, y, fw, fh in faces:
         if fw > max_size * w:
@@ -152,7 +153,27 @@ def stable_face(faces, n_frames, w, h, min_share=0.5, grid=0.08, max_size=0.25):
     cx, cy = (x + fw / 2) / w, (y + fh / 2) / h
     if 0.3 < cx < 0.7 and 0.3 < cy < 0.7:   # a face in the middle is gameplay, not a facecam
         return None
+    if hits is not None:
+        hits.extend(sorted({it[0] for it in items}))
     return x, y, fw, fh
+
+
+def absent_spans(hits, n, fps, duration, min_missing=2):
+    """Times the facecam is NOT on screen: runs of >= min_missing samples without the face (one missed
+    sample is the streamer looking away). -> [(start, end)] seconds."""
+    seen, spans, run = set(hits or []), [], []
+    for i in range(n):
+        if i in seen:
+            if len(run) >= min_missing:
+                spans.append(run)
+            run = []
+        else:
+            run.append(i)
+    if len(run) >= min_missing:
+        spans.append(run)
+    step = 1 / fps
+    return [(round(max(0.0, r[0] * step - step / 2), 2), round(min(duration, r[-1] * step + step / 2), 2))
+            for r in spans]
 
 
 def _edge(profile, lo, hi, prefer_far=False):
@@ -194,16 +215,20 @@ def webcam_box(avg, face):
     return float(bx), float(by), float(bw), float(bh)
 
 
-def find_facecam(path, duration, samples=8, width=640, inset=0.04):
-    """Facecam box as fractions (x, y, w, h) of the source frame, or None."""
+def find_facecam(path, duration, samples=8, width=640, inset=0.04, min_share=0.5, absent=None):
+    """Facecam box as fractions (x, y, w, h) of the source frame, or None.
+    absent: optional list that gets the [(start, end)] spans where the cam is not on screen."""
     fps = max(samples / max(duration, 1.0), 0.2)
     frames, _ = read_gray(path, fps, width)
     if len(frames) < 3:
         return None
     n, h, w = frames.shape
-    face = stable_face(detect_faces(frames), n, w, h)
+    hits = []
+    face = stable_face(detect_faces(frames), n, w, h, min_share=min_share, hits=hits)
     if not face:
         return None
+    if absent is not None:
+        absent.extend(absent_spans(hits, n, fps, duration))
     bx, by, bw, bh = webcam_box(frames.mean(axis=0), face)
     # step inside the overlay so its border / frame never shows
     ix, iy = bw * inset, bh * inset
@@ -213,10 +238,11 @@ def find_facecam(path, duration, samples=8, width=640, inset=0.04):
 
 def analyze(path, duration, cfg):
     """-> {"facecam": box or None, "path": [(t, cx)]} for one clip. Never raises."""
-    out = {"facecam": None, "path": []}
+    out = {"facecam": None, "path": [], "cam_absent": []}
     try:
         if cfg.get("facecam", True):
-            out["facecam"] = find_facecam(path, duration, cfg.get("face_samples", 8), inset=cfg.get("cam_inset", 0.04))
+            out["facecam"] = find_facecam(path, duration, cfg.get("face_samples", 8), inset=cfg.get("cam_inset", 0.04),
+                                          min_share=cfg.get("face_min_share", 0.5), absent=out["cam_absent"])
     except Exception as e:  # no OpenCV, odd video: no facecam
         print(f"  note: facecam check skipped ({str(e)[:80]})")
     try:

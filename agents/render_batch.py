@@ -455,20 +455,42 @@ def render_ref8(row, cfg, transcriber, day, js_runtime, editor=None):
     if words and lang == "hi" and cfg.get("caption_script", "roman") == "roman":
         words = [{**x, "word": hinglish.text(x["word"])} for x in words]
     words = newstyle.mask_swears(words, load_rules().get("captions", {}).get("mask_words", []))
+    end = newstyle.clean_end(words, dur, rc.get("min_seconds", 8.0)) if rc.get("clean_end", True) else None
+    if end:   # round 1: end right after a finished sentence / pause, not mid-word on the Watcher's padding
+        print(f"  {bid}: ends clean: {dur:.1f} -> {end} s")
+        dur = end
+        words = [dict(x, end=min(x["end"], dur)) for x in words if x["start"] < dur - 0.05]
     tpl = render.load_template(brand)
-    facecam, path = None, None
-    rcfg = cfg.get("reframe") or {}
+    facecam, path, cam_absent = None, None, []
+    rcfg = dict(cfg.get("reframe") or {}, face_samples=rc.get("face_samples", 16),
+                face_min_share=rc.get("face_min_share", 0.35))
     if w > h:
         try:
             rf = reframe.analyze(src, dur, rcfg)
             facecam, path = rf.get("facecam"), rf.get("path") or None
+            cam_absent = rf.get("cam_absent") or []
         except Exception as e:
             print(f"  note: reframe failed, centre crop ({str(e)[:80]})")
     split = bool(facecam)
+    if split and cam_absent:
+        print(f"  {bid}: facecam off screen at {cam_absent} -> full-screen gameplay there")
     plan = newstyle.ask_editor(editor.get() if editor else None, row, dur, brand)
+    hits = list(plan.get("reactions") or [])
+    if not hits and has_audio:
+        try:
+            _, hits = edits.analyze(load_audio(src))
+        except Exception as e:
+            print(f"  note: loudness hits skipped ({str(e)[:80]})")
+    if rc.get("graphics", "full") == "full":
+        plan = newstyle.ensure_graphics(plan, dur, hits, brand)
     if plan:
-        print(f"  {bid}: editor plan: " + ", ".join(f"{k} {len(v)}" for k, v in plan.items() if v))
+        print(f"  {bid}: editor plan: " + ", ".join(f"{k} {len(v)}" for k, v in plan.items() if isinstance(v, list) and v))
+    crop_top = plan.get("source_captions_top") or 0
+    if crop_top:
+        print(f"  {bid}: source has its own captions from y={crop_top:.2f} -> cropped away")
     quiet = newstyle.quiet_spans(words, dur, rc.get("quiet_s", 1.2)) if split else []
+    if split and cam_absent:
+        quiet = sorted(quiet + [(a, min(b, dur)) for a, b in cam_absent if a < dur])
     avoid = [(c["at"] - 0.2, c["at"] + c["dur"] + 0.2) for c in plan.get("circle", []) + plan.get("arrow", [])]
     ass = work / f"{bid}.ass"
     ass.write_text(newstyle.build_ass(words, plan.get("labels"), row.get("hook_text", ""), row.get("creator_credit", ""),
@@ -478,14 +500,20 @@ def render_ref8(row, cfg, transcriber, day, js_runtime, editor=None):
     every, tags = newstyle.cut_interval(src_rate, rc), []
     print(f"  {bid}: source cuts {src_rate:.0f}/min -> framing cut every {every} s")
     tmp = work / f"{bid}.out.mp4"
+    ecfg = cfg.get("edits") or {}
+    fp = {"red": [], "white": [], "whip": []}
     for rnd in range(1, rc.get("checker_rounds", 3) + 1):
         cuts = newstyle.framing_cuts(words, dur, every)
         zooms = newstyle.zoom_spans(cuts, dur, avoid)
+        fp = flashes.plan(hits, None, cuts, dur, ecfg)
+        whip = dict(whips=fp["whip"], whip_s=ecfg.get("whip_seconds", 0.15), whip_px=ecfg.get("whip_px", 36))
         p = subprocess.run(newstyle.main_cmd(src, ass, cfg["fonts_dir"], tmp, w, h, dur, has_audio, facecam, path, zooms,
-                                             quiet, rc.get("zoom_in", 1.12)), capture_output=True, text=True)
-        if p.returncode != 0 and (path or zooms or quiet):   # never lose a clip: plain retry
+                                             quiet, rc.get("zoom_in", 1.12), crop_top=crop_top, **whip),
+                           capture_output=True, text=True)
+        if p.returncode != 0 and (path or zooms or quiet or crop_top):   # never lose a clip: plain retry
             print(f"  note: ref8 main pass failed, retrying plain ({p.stderr.strip()[-160:]})")
-            cuts, zooms, quiet, path = [], [], [], None
+            cuts, zooms, quiet, path, crop_top = [], [], [], None, 0
+            fp = {"red": fp["red"], "white": [], "whip": []}
             p = subprocess.run(newstyle.main_cmd(src, ass, cfg["fonts_dir"], tmp, w, h, dur, has_audio, facecam),
                                capture_output=True, text=True)
         if p.returncode != 0:
@@ -499,10 +527,11 @@ def render_ref8(row, cfg, transcriber, day, js_runtime, editor=None):
         if not new:
             break
         every = new
-    tags += ["ref8", "split" if split else "full", f"cuts{len(cuts)}"] + (["quiet"] if quiet else [])
+    tags += ["ref8", "split" if split else "full", f"cuts{len(cuts)}"] + (["quiet"] if quiet else []) + \
+        (["end"] if end else []) + (["capcrop"] if crop_top else []) + (["camgaps"] if split and cam_absent else [])
     try:
         items, gtags = newstyle.graphics(plan, row, work, cfg["fonts_dir"], tpl["accent"], brand, src, w, h, split,
-                                         path, quiet, dur)
+                                         path, quiet, dur, crop_top=crop_top)
         cmd = sticker_fx.cmd(tmp, work / f"{bid}.gfx.mp4", items)
         if cmd:
             pg = subprocess.run(cmd, capture_output=True, text=True)
@@ -513,17 +542,16 @@ def render_ref8(row, cfg, transcriber, day, js_runtime, editor=None):
                 print(f"  note: graphics skipped ({pg.stderr.strip()[-120:]})")
     except Exception as e:
         print(f"  note: graphics skipped ({str(e)[:120]})")
+    if fp["whip"]:
+        tags.append(f"whip{len(fp['whip'])}")          # blurred in the main pass, under the text
     try:
-        hits = [x for x in plan.get("reactions", [])]
-        if not hits and has_audio:
-            _, hits = edits.analyze(load_audio(src))
-        fp = flashes.plan(hits, None, cuts, dur, cfg.get("edits"))
-        fc = flashes.cmd(tmp, work / f"{bid}.fl.mp4", fp, render.W, render.H, dur, has_audio, cfg.get("edits"))
+        fl = dict(fp, whip=[])                           # red / white flashes over the finished picture
+        fc = flashes.cmd(tmp, work / f"{bid}.fl.mp4", fl, render.W, render.H, dur, has_audio, ecfg)
         if fc:
             pf = subprocess.run(fc, capture_output=True, text=True)
             if pf.returncode == 0:
                 shutil.move(str(work / f"{bid}.fl.mp4"), str(tmp))
-                tags += flashes.tags(fp)
+                tags += flashes.tags(fl)
             else:
                 print(f"  note: flashes skipped ({pf.stderr.strip()[-120:]})")
     except Exception as e:

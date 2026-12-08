@@ -52,21 +52,25 @@ def look(brand):
 # --- Gemini editor (one call per clip) -------------------------------------------------------------
 
 EDITOR_PROMPT = """You are the video editor of a viral GTA 6 Shorts channel. Watch this clip ({dur:.0f} s long).
-Plan the graphics for it the way viral streamer-clip Shorts do. All times are SECONDS FROM THE START OF THIS
-CLIP (0 = first frame). x, y are fractions of the frame (0-1, from the top-left).
-Use only what fits; most clips need 3-6 graphics in total, never more than one at the same moment.
-- labels: stage directions shown instead of the caption for 1-3 s, in CAPS between asterisks, 1-4 words,
-  e.g. *SHOCKED*, *STEALING THE CAR*, *EVIL LAUGH*. Use them when something happens without words.
+Plan the graphics for it the way viral streamer-clip Shorts do: graphics are HEAVY, something new appears about
+every 2 seconds, but never two at the same moment. All times are SECONDS FROM THE START OF THIS CLIP
+(0 = first frame). x, y are fractions of the frame (0-1, from the top-left).
+REQUIRED in every clip: at least 1 emoji, at least 1 circle or arrow on something real in the picture, and at
+least 3 labels or stickers; about {n} graphics in total.
+- labels: stage directions shown instead of the caption for 1-2 s, in CAPS between asterisks, 1-3 SHORT words,
+  e.g. *SHOCKED*, *STEALS CAR*, *EVIL LAUGH*. Use them when something happens without words.
 - stickers: short tilted labels on the gameplay that name the situation, 1-3 words, e.g. BAD ENDING,
-  SAME ENDING, 5 STARS. dur 1.5-4 s.
-- emoji: one big emoji on a fail or shock moment. Choose ONLY from: {emoji}.
-- circle: a red circle on the ONE small thing viewers must notice (a hat, a car, a cop), with its centre x, y
-  at time `at` and how long to show it (1-2.5 s).
+  SAME ENDING, 5 STARS. dur 1.5-3 s.
+- emoji: one big emoji on a fail, shock or funny moment. Choose ONLY from: {emoji}.
+- circle: a red circle on the ONE small thing viewers must notice (a hat, a car, a cop, an animal), with its
+  centre x, y at time `at` and how long to show it (1-2.5 s).
 - arrow: an arrow pointing at a person or object, its tip at x, y.
 - card: a game-style info card when money, a cheat, a weapon or a number matters, e.g. "$250,000",
   "CHEAT: INFINITE AMMO". dur 1.5-3 s.
 - countdown: numbers 3, 2, 1 (or 1, 2, 3) only when the clip is a list of things.
 - reactions: times of the 1-2 biggest reactions (scream, shock, laugh) for a red flash.
+- source_captions_top: if the ORIGINAL video has its creator's own subtitles / caption bar burned in near the
+  bottom (not the game's own UI or subtitles), the y fraction where that caption area starts (e.g. 0.78); else 0.
 Return JSON only."""
 
 
@@ -85,6 +89,7 @@ def editor_schema():
         "card": arr({"at": t, "dur": t, "text": s}, ["at", "text"]),
         "countdown": arr({"at": t, "n": t}, ["at", "n"]),
         "reactions": {"type": "ARRAY", "items": t},
+        "source_captions_top": t,
     }}
 
 
@@ -95,7 +100,7 @@ def ask_editor(gem, row, dur, brand):
         return {}
     a = float(row.get("start_s") or 0)
     url = f"https://www.youtube.com/watch?v={row['video_id']}"
-    prompt = EDITOR_PROMPT.format(dur=dur, emoji=" ".join(look(brand)["emoji"]))
+    prompt = EDITOR_PROMPT.format(dur=dur, emoji=" ".join(look(brand)["emoji"]), n=max(4, round(dur / 2)))
     try:
         plan, _ = gem.generate_json(video_parts(url, [(a, a + dur)]), prompt, editor_schema(), temperature=0.3)
     except BudgetReached:
@@ -124,7 +129,7 @@ def clean_plan(p, dur, start=0.0, brand=None):
             return None
 
     out = {}
-    lim = {"labels": 3, "stickers": 3, "emoji": 2, "circle": 2, "arrow": 1, "card": 2, "countdown": 5}
+    lim = {"labels": 4, "stickers": 4, "emoji": 3, "circle": 2, "arrow": 2, "card": 2, "countdown": 5}
     dflt = {"labels": 1.5, "stickers": 2.5, "emoji": 1.2, "circle": 1.8, "arrow": 1.4, "card": 2.2}
     allowed = look(brand)["emoji"] if brand else None
     for k, n in lim.items():
@@ -145,7 +150,10 @@ def clean_plan(p, dur, start=0.0, brand=None):
                 if it["x"] is None or it["y"] is None:
                     continue
             if "text" in it:
-                it["text"] = str(it["text"]).strip().upper()[:28]
+                it["text"] = str(it["text"]).strip().upper()
+                if k in ("labels", "stickers"):   # round 1: '*CASH & CHECKING BALANCE LOS*' ran off screen
+                    it["text"] = short_text(it["text"], 3)
+                it["text"] = it["text"][:28]
                 if not it["text"]:
                     continue
             if k == "emoji" and allowed and it.get("char") not in allowed:
@@ -153,7 +161,33 @@ def clean_plan(p, dur, start=0.0, brand=None):
             items.append(it)
         out[k] = sorted(items, key=lambda x: x["at"])[:n]
     out["reactions"] = sorted({round(t, 2) for t in (rel(x) for x in (p.get("reactions") or [])) if t})[:2]
+    top = frac(p.get("source_captions_top"))
+    out["source_captions_top"] = top if top and 0.55 <= top <= 0.95 else 0
     return out
+
+
+def short_text(text, max_words=3):
+    """Stage label / sticker text cut to whole words (asterisks kept)."""
+    star = text.startswith("*")
+    words = [w for w in text.strip("* ").split() if w not in ("&", "AND", "-")][:max_words]
+    out = " ".join(words)
+    return f"*{out}*" if star and out else out
+
+
+def ensure_graphics(plan, dur, hits, brand):
+    """'Full' graphics (owner, round 1): every clip gets at least one emoji. Gemini usually places it; if it
+    did not (or no plan), put one on the biggest reaction / loud hit, else at ~60% of the clip."""
+    plan = dict(plan or {})
+    if plan.get("emoji"):
+        return plan
+    taken = [(g["at"], g["at"] + g.get("dur", 1.5)) for k in ("labels", "stickers", "card") for g in plan.get(k) or []]
+    cands = [t for t in list(plan.get("reactions") or []) + list(hits or []) if 1.0 <= t <= dur - 1.4]
+    cands.append(round(dur * 0.6, 2))
+    for t in cands:
+        if all(not (a - 0.3 <= t <= b + 0.3) for a, b in taken) or t == cands[-1]:
+            plan["emoji"] = [{"at": round(t, 2), "dur": 1.2, "char": look(brand)["emoji"][0]}]
+            break
+    return plan
 
 
 # --- words: captions, swears, framing cuts, quiet spans ----------------------------------------------
@@ -174,7 +208,7 @@ def mask_swears(words, bad):
     return [dict(w, word=fck(w["word"])) if hit(w["word"]) else w for w in words or []]
 
 
-def framing_cuts(words, dur, every=1.9, first=1.0):
+def framing_cuts(words, dur, every=1.9, first=0.3):
     """Cut times ~every s, snapped to the nearest word start (a cut on a word looks like a jump cut).
     -> [(t, pause_before)] (pause_before = silence before that word, used for the white flash)."""
     starts = [(w["start"], w["start"] - (words[i - 1]["end"] if i else 0.0)) for i, w in enumerate(words or [])]
@@ -182,7 +216,7 @@ def framing_cuts(words, dur, every=1.9, first=1.0):
     while t < dur - 0.6:
         near = [s for s in starts if abs(s[0] - t) <= every * 0.4 and (not cuts or s[0] - cuts[-1][0] >= every * 0.6)]
         c = min(near, key=lambda s: abs(s[0] - t)) if near else (t, 0.0)
-        if 0.3 <= c[0] <= dur - 0.6:
+        if 0.25 <= c[0] <= dur - 0.6:
             cuts.append((round(c[0], 2), round(max(c[1], 0.0), 2)))
         t = (cuts[-1][0] if cuts else t) + every
     return cuts
@@ -260,10 +294,13 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     lines = []
     lab_spans = [(l["at"], l["at"] + l.get("dur", 1.5)) for l in labels or []]
+    lab_size = round(size * 0.82)
     for l in labels or []:
         txt = l["text"].strip("* ")
+        fs = fit_size(f"*{txt}*", lab_size)
+        fsz = f"\\fs{fs}" if fs != lab_size else ""
         lines.append(f"Dialogue: 2,{_t(l['at'])},{_t(min(dur, l['at'] + l.get('dur', 1.5)))},Label,,0,0,0,,"
-                     f"{{\\pos({W // 2},{cap_y})}}*{_esc(txt)}*")
+                     f"{{\\pos({W // 2},{cap_y}){fsz}}}*{_esc(txt)}*")
     # phrases: sentence end / pause >= 0.45 s / 4 words; one coloured word each, colours in turn
     phrases, cur = [], []
     for i, w in enumerate(words or []):
@@ -284,7 +321,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for i, w in enumerate(words or []):
         a = w["start"]
         b = words[i + 1]["start"] if i + 1 < len(words) and words[i + 1]["start"] - w["end"] < 0.45 else w["end"] + 0.12
-        b = min(b, dur)
+        b = min(b, dur, a + c.get("caption_max_hold", 0.7))   # round 1: 'UTRA' sat 0.9 s+ (refs hold ~0.3 s)
         if b - a < 0.05 or any(x - 0.05 <= a < y for x, y in lab_spans):
             continue
         txt = _esc(str(w["word"]).strip().upper().strip(",.;:"))
@@ -308,6 +345,35 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return head + "\n".join(lines) + "\n"
 
 
+def fit_size(text, size, max_w=W - 120, width_per_size=0.34):
+    """Font size so the line fits the frame (Anton caps measured ~0.28-0.34 x size wide per letter)."""
+    need = len(text) * size * width_per_size
+    return size if need <= max_w else max(40, int(size * max_w / need))
+
+
+def clean_end(words, dur, min_s=8.0, tail=0.35, min_cut=1.0):
+    """Round 1 (owner): clips ended mid-word ('THE', 'WROTE') because the Watcher padded them to 15 s.
+    -> new end: right after the last finished sentence (., !, ?) or, failing that, the last pause >= 0.5 s,
+    that is >= min_s in; None when nothing better (cut < min_cut s or the speech runs to the end cleanly)."""
+    if not words or dur <= min_s + min_cut:
+        return None
+    last = words[-1]
+    if dur - last["end"] >= 0.6 and str(last["word"]).rstrip()[-1:] in ".!?":
+        return None                       # already ends on a finished sentence with room after it
+    done_at, pause_at = None, None
+    for i, w in enumerate(words):
+        end = w["end"] + tail
+        if end < min_s or end > dur - min_cut:
+            continue
+        nxt = words[i + 1]["start"] if i + 1 < len(words) else dur
+        cut = round(min(end, nxt - 0.05), 2)
+        if str(w["word"]).rstrip()[-1:] in ".!?":
+            done_at = cut                    # a finished sentence always wins
+        elif i + 1 < len(words) and nxt - w["end"] >= 0.5:
+            pause_at = cut                   # a pause BETWEEN words (never 'and then the' + silence)
+    return done_at or pause_at
+
+
 def _strongest(ws):
     """Index of the word to colour: numbers, then CAPS/long words, then '!' (None for filler phrases)."""
     best, score = None, 0
@@ -323,11 +389,24 @@ def _strongest(ws):
 # --- ffmpeg main pass ----------------------------------------------------------------------------------
 
 def main_cmd(src, ass, fonts_dir, out, src_w, src_h, dur, has_audio, facecam=None, path=None, zooms=(),
-             quiet=(), zoom_in=1.12, loudness=(-14, -1.5, 11)):
+             quiet=(), zoom_in=1.12, loudness=(-14, -1.5, 11), whips=(), whip_s=0.15, whip_px=36, crop_top=0):
     """split (facecam band = half) or full-screen follow crop; framing-cut zooms; quiet -> full gameplay;
-    captions last. Basic filters only."""
+    whip blur on the picture only; captions last (so text never blurs). crop_top: the source's own burned-in
+    caption bar starts at this y fraction -> cut away. Basic filters only."""
     from lib.render import _follow_crop, _filter_path
     sub = f"ass='{_filter_path(ass)}':fontsdir='{_filter_path(fonts_dir)}'"
+    if whips:
+        half = whip_s / 2
+        en = "+".join(f"between(t,{max(0, t - half):.2f},{t + half:.2f})" for t in whips)
+        sub = f"avgblur=sizeX={whip_px}:sizeY=1:enable='{en}'," + sub
+    head = "[0:v]fps=30"
+    if crop_top and 0.5 <= crop_top < 1:
+        keep = int(src_h * crop_top) // 2 * 2
+        head += f",crop={src_w}:{keep}:0:0"
+        if facecam:
+            fx, fy, fw, fh = facecam
+            facecam = (fx, fy * src_h / keep, fw, min(fh * src_h / keep, 1 - fy * src_h / keep))
+        src_h = keep
     zexpr = _between(zooms)
 
     def zoomed(inp, outp, w, h, z):
@@ -337,7 +416,7 @@ def main_cmd(src, ass, fonts_dir, out, src_w, src_h, dur, has_audio, facecam=Non
     if facecam and src_w > src_h:
         fx, fy, fw, fh = facecam
         half = H // 2
-        vf = (f"[0:v]fps=30,split=3[c0][p0][f0];"
+        vf = (f"{head},split=3[c0][p0][f0];"
               f"[c0]crop=iw*{fw:.4f}:ih*{fh:.4f}:iw*{fx:.4f}:ih*{fy:.4f},"
               f"scale={W}:{half}:force_original_aspect_ratio=increase,crop={W}:{half},setsar=1[cam0];"
               + zoomed("cam0", "cam", W, half, zoom_in + 0.08) + ";"
@@ -347,7 +426,7 @@ def main_cmd(src, ass, fonts_dir, out, src_w, src_h, dur, has_audio, facecam=Non
               f"[f0]{_follow_crop(path, src_w, src_h, H, (fx, fw))},setsar=1[full];"
               f"[st][full]overlay=0:0:enable='{_between(quiet)}'[mix];[mix]{sub}[v]")
     else:
-        vf = (f"[0:v]fps=30,{_follow_crop(path, src_w, src_h, H)},setsar=1[g0];"
+        vf = (f"{head},{_follow_crop(path, src_w, src_h, H)},setsar=1[g0];"
               + zoomed("g0", "g", W, H, zoom_in) + f";[g]{sub}[v]")
     i, tp, lra = loudness
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-filter_complex", vf, "-map", "[v]"]
@@ -473,7 +552,7 @@ def lerp_expr(pts):
     return e
 
 
-def graphics(plan, row, work, fonts_dir, accent, brand, src, src_w, src_h, split, path, quiet, dur):
+def graphics(plan, row, work, fonts_dir, accent, brand, src, src_w, src_h, split, path, quiet, dur, crop_top=0):
     """Gemini plan -> overlay items for lib/stickers.overlays (+ moving-circle items with x/y expressions).
     -> (items, tags)."""
     from PIL import Image
@@ -484,6 +563,12 @@ def graphics(plan, row, work, fonts_dir, accent, brand, src, src_w, src_h, split
     if not (Path(fonts_dir) / font_file).exists():
         font_file = "Anton.ttf"
     fg_h, top = (H // 2, H // 2) if split else (H, 0)
+    ct = crop_top if crop_top and 0.5 <= crop_top < 1 else 1.0   # source caption bar cut away (main_cmd)
+    if ct < 1:
+        src_h = int(src_h * ct) // 2 * 2
+
+    def mp(x, y, t):
+        return None if y > ct else stk.map_point(x, y / ct, t, layout, src_w, src_h, fg_h, top, path)
     layout = "split" if split else "fill"
     items, tags = [], []
 
@@ -533,7 +618,7 @@ def graphics(plan, row, work, fonts_dir, accent, brand, src, src_w, src_h, split
     for i, s in enumerate(plan.get("arrow") or []):
         if in_quiet(s["at"]):
             continue
-        pt = stk.map_point(s["x"], s["y"], s["at"], layout, src_w, src_h, fg_h, top, path)
+        pt = mp(s["x"], s["y"], s["at"])
         if pt is None:
             continue
         try:
@@ -549,7 +634,7 @@ def graphics(plan, row, work, fonts_dir, accent, brand, src, src_w, src_h, split
             continue
         try:
             pts = track(src, s["at"], s["dur"], s["x"], s["y"])
-            canvas = [(t, stk.map_point(x, y, t, layout, src_w, src_h, fg_h, top, path)) for t, x, y in pts]
+            canvas = [(t, mp(x, y, t)) for t, x, y in pts]
             canvas = [(t, p) for t, p in canvas if p]
             if not canvas:
                 continue

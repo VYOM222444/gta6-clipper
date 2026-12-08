@@ -30,7 +30,7 @@ def test_split_neighbours_both_ready_but_overlaps_rejected():
     used = set()
     rows = watcher.moments_from_answer(answer, job, used, set(), RULES, NOW)
     assert [r["gate_status"] for r in rows] == ["ready", "ready", "rejected_used"]
-    assert {s for _, s in used} == {100, 115}   # 2nd clip padded to the 15 s minimum
+    assert {s for _, s in used} == {100, 116}   # 8 Dec: minimum 8 s, so the 2nd clip (14 s) is not padded
 
 
 def test_prompt_has_kallaway_structure():
