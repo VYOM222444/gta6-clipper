@@ -164,7 +164,8 @@
       "Anton": "https://github.com/google/fonts/raw/main/ofl/anton/Anton-Regular.ttf",
       "Poppins": "https://github.com/google/fonts/raw/main/ofl/poppins/Poppins-Bold.ttf",
       "Noto Sans Devanagari": "https://github.com/google/fonts/raw/main/ofl/notosansdevanagari/NotoSansDevanagari%5Bwdth,wght%5D.ttf",
-      "Noto Color Emoji": "https://github.com/googlefonts/noto-emoji/raw/main/2D/fonts/NotoColorEmoji.ttf"
+      "Noto Color Emoji": "https://github.com/googlefonts/noto-emoji/raw/main/2D/fonts/NotoColorEmoji.ttf",
+      "Bebas Neue": "https://github.com/google/fonts/raw/main/ofl/bebasneue/BebasNeue-Regular.ttf"
     },
     "max_clips_per_run": 10,
     "edits": {
@@ -197,7 +198,8 @@
         "bleep": 1.0,
         "centrelock": 1.0,
         "oneword": 1.0,
-        "stickers": 0.0
+        "stickers": 1.0,
+        "flashes": 1.0
       },
       "_experiments_note": "3 Dec (owner): deadair, memesfx, bleep, centrelock, oneword ON for good after the 2 Dec batch (median 303 YouTube views vs 4 on 29 Nov); each still acts only when the clip fits. Skills under test: each goes on this share of clips at random (stable per clip); template_version tags (shake/freeze) let the Analyst compare our own posts with vs without.",
       "shake_seconds": 0.4,
@@ -231,7 +233,21 @@
       "centrelock_share": 0.9,
       "oneword_scale": 1.25,
       "boom_volume": 0.9,
-      "ding_volume": 0.6
+      "ding_volume": 0.6,
+      "_flashes_note": "8 Dec (owner approved the reference teardown, no test round): flashes = red tint on loud reactions, white flash on the biggest jump cut, whip blur on the other jump cuts (lib/flashes.py); stickers switched ON for good.",
+      "red_alpha": 0.45,
+      "red_in": 0.13,
+      "red_out": 0.42,
+      "red_max": 2,
+      "red_gap": 3.0,
+      "white_alpha": 0.9,
+      "white_in": 0.12,
+      "white_out": 0.18,
+      "white_min_gap": 0.8,
+      "whip_seconds": 0.15,
+      "whip_px": 36,
+      "whip_max": 4,
+      "whip_gap": 1.5
     },
     "style_force": {
       "_note": "Owner's choices that beat the Researcher's winners data (2 Dec: one yellow keyword in captions on every clip, like 5 of 7 top Shorts the Style Learner studied).",
@@ -259,9 +275,30 @@
       "motion_width": 320,
       "min_motion": 2.0,
       "max_speed": 0.3,
-      "smooth_window": 5
+      "smooth_window": 5,
+      "split_band": 0.5,
+      "_split_band_note": "8 Dec teardown (owner approved): facecam band = half the height, webcam cropped in to fill it, one-word captions on the seam, hook just above the seam. null = old 25-42% band."
     },
-    "max_batch_age_days": 1
+    "max_batch_age_days": 1,
+    "style_mode": "ref8",
+    "_style_mode_note": "8 Dec (owner): render every clip in the reference style measured from 16 reference Shorts (lib/newstyle.py, Project doc claude/reference-teardown-2026-12-08.md); all old editing skills are OFF in this mode. \"classic\" = the old renderer with render.edits. USE_SKILLS in the notebook also switches back to classic for that run.",
+    "ref8": {
+      "cut_every_min": 1.2,
+      "cut_every_max": 4.0,
+      "over_ratio": 1.6,
+      "zoom_in": 1.12,
+      "quiet_s": 1.2,
+      "caption_size": 124,
+      "caption_y_full": 0.62,
+      "hook_size": 96,
+      "hook_s": 2.5,
+      "bar_size": 86,
+      "bar_y": 120,
+      "checker_rounds": 3,
+      "target_cuts_per_min": 31.4,
+      "tolerance": 0.3,
+      "gemini": {"models": ["gemini-flash-lite-latest"], "daily_budget": 40, "requests_per_minute": 10}
+    }
   },
   "researcher": {
     "_note": "Daily study of GTA 6 Shorts 3-14 days old (settled) + twice-daily fresh tier 0-72 h (what works right now): winners vs average -> Playbook tab (research.*, research.now.*).",

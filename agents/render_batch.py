@@ -33,6 +33,8 @@ from lib import style as clip_style
 from lib import edits, render, sheets
 from lib.styles import music_pick
 from lib import stickers as sticker_fx
+from lib import flashes
+from lib import newstyle
 from lib.config import load_rules, load_settings
 from lib.schema import TABS
 
@@ -355,9 +357,26 @@ def add_stickers(tmp, row, cfg, tpl, w, h, style, plan, rf, end, work):
     return ["stk" + str(len(tags))] if tags else []
 
 
-def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, test=None):
-    """test = {"force": {skill: on/off}, "out": Path} -> render to that file only (skill test run:
-    nothing else is written)."""
+def add_flashes(tmp, row, plan, end, has_audio, ecfg, work):
+    """Skill 'flashes' (lib/flashes.py): red tint on loud reactions, white flash on the biggest jump cut,
+    whip blur on the other jump cuts -> one overlay pass. Returns tags."""
+    cuts = flashes.cut_times(row.get("_deadair_keep"))
+    fp = flashes.plan(plan.get("hits"), plan.get("payoff"), cuts, end, ecfg)
+    cmd = flashes.cmd(tmp, work / f"{row['batch_id']}.fl.mp4", fp, render.W, render.H, end, has_audio, ecfg)
+    if not cmd:
+        return []
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        print(f"  note: flashes skipped ({p.stderr.strip()[-120:]})")
+        return []
+    shutil.move(str(work / f"{row['batch_id']}.fl.mp4"), str(tmp))
+    print(f"  {row['batch_id']}: flashes: red {fp['red']}, white {fp['white']}, whip {fp['whip']}")
+    return flashes.tags(fp)
+
+
+def fetch(row, cfg, js_runtime):
+    """Download the clip's segment (once; a file without video is fetched again once).
+    -> (src, w, h, dur, has_audio) or a result dict for the Batch row (failed / blocked)."""
     work = Path(cfg["work_dir"])
     work.mkdir(parents=True, exist_ok=True)
     src = work / f"{row['batch_id']}.src.mp4"
@@ -382,6 +401,155 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
                 print(f"  {row['batch_id']}: no video in download; formats listed with video: {len(vids)}")
                 print("   " + ((lf.stderr or lf.stdout).strip().splitlines() or ["(no output)"])[-1][:200])
                 return {"fetch_status": f"failed: bad download ({e})"[:140]}
+    return src, w, h, dur, has_audio
+
+
+class Editor:
+    """Gemini for the ref8 graphics plan (Colab secret GEMINI_API_KEY; usage counted in Drive). None = no plans."""
+
+    def __init__(self, cfg):
+        self.cfg, self._gem = cfg, None
+
+    def get(self):
+        if self._gem is False:
+            return None
+        if self._gem is None:
+            try:
+                from lib.gemini import Gemini, Usage
+                g = (self.cfg.get("ref8") or {}).get("gemini", {})
+                usage = Path(self.cfg["output_dir"]) / "_editor_usage.json"
+                self._gem = Gemini(g.get("models", ["gemini-flash-lite-latest"]), g.get("daily_budget", 40), "editor",
+                                   usage=Usage(usage), requests_per_minute=g.get("requests_per_minute", 10))
+            except Exception as e:
+                self._gem = False
+                print(f"note: no Gemini editor plans this run, graphics skipped ({str(e)[:120]})")
+                return None
+        return self._gem
+
+
+def ref8_measure(path):
+    """Cuts per minute of a finished clip (lib/styles cut finder on small grey frames)."""
+    from lib import styles
+    try:
+        frames, fps = reframe.read_gray(path, 15, 96)
+        diffs = styles.frame_diffs(frames)
+        cuts = styles.cuts_from_diffs(diffs, fps)
+        dur = len(frames) / fps if fps else 0
+        return len(cuts) / dur * 60 if dur else None
+    except Exception as e:
+        print(f"  note: checker could not measure ({str(e)[:80]})")
+        return None
+
+
+def render_ref8(row, cfg, transcriber, day, js_runtime, editor=None):
+    """8 Dec reference style (lib/newstyle.py): every old skill off; split 50/50 or full screen, framing cuts,
+    one-word seam captions with colour words, FCK swears, Gemini graphics, flashes, checker loop."""
+    got = fetch(row, cfg, js_runtime)
+    if isinstance(got, dict):
+        return got
+    src, w, h, dur, has_audio = got
+    rc = cfg.get("ref8") or {}
+    work = Path(cfg["work_dir"])
+    bid, brand = row["batch_id"], row["brand"]
+    words, lang = transcriber.words(src) if has_audio else ([], "")
+    if words and lang == "hi" and cfg.get("caption_script", "roman") == "roman":
+        words = [{**x, "word": hinglish.text(x["word"])} for x in words]
+    words = newstyle.mask_swears(words, load_rules().get("captions", {}).get("mask_words", []))
+    tpl = render.load_template(brand)
+    facecam, path = None, None
+    rcfg = cfg.get("reframe") or {}
+    if w > h:
+        try:
+            rf = reframe.analyze(src, dur, rcfg)
+            facecam, path = rf.get("facecam"), rf.get("path") or None
+        except Exception as e:
+            print(f"  note: reframe failed, centre crop ({str(e)[:80]})")
+    split = bool(facecam)
+    plan = newstyle.ask_editor(editor.get() if editor else None, row, dur, brand)
+    if plan:
+        print(f"  {bid}: editor plan: " + ", ".join(f"{k} {len(v)}" for k, v in plan.items() if v))
+    quiet = newstyle.quiet_spans(words, dur, rc.get("quiet_s", 1.2)) if split else []
+    avoid = [(c["at"] - 0.2, c["at"] + c["dur"] + 0.2) for c in plan.get("circle", []) + plan.get("arrow", [])]
+    ass = work / f"{bid}.ass"
+    ass.write_text(newstyle.build_ass(words, plan.get("labels"), row.get("hook_text", ""), row.get("creator_credit", ""),
+                                      dur, brand, tpl["accent"], split, H_SEAM, rc,
+                                      fonts_dir=cfg["fonts_dir"]), encoding="utf-8")
+    src_rate = ref8_measure(src) or 0
+    every, tags = newstyle.cut_interval(src_rate, rc), []
+    print(f"  {bid}: source cuts {src_rate:.0f}/min -> framing cut every {every} s")
+    tmp = work / f"{bid}.out.mp4"
+    for rnd in range(1, rc.get("checker_rounds", 3) + 1):
+        cuts = newstyle.framing_cuts(words, dur, every)
+        zooms = newstyle.zoom_spans(cuts, dur, avoid)
+        p = subprocess.run(newstyle.main_cmd(src, ass, cfg["fonts_dir"], tmp, w, h, dur, has_audio, facecam, path, zooms,
+                                             quiet, rc.get("zoom_in", 1.12)), capture_output=True, text=True)
+        if p.returncode != 0 and (path or zooms or quiet):   # never lose a clip: plain retry
+            print(f"  note: ref8 main pass failed, retrying plain ({p.stderr.strip()[-160:]})")
+            cuts, zooms, quiet, path = [], [], [], None
+            p = subprocess.run(newstyle.main_cmd(src, ass, cfg["fonts_dir"], tmp, w, h, dur, has_audio, facecam),
+                               capture_output=True, text=True)
+        if p.returncode != 0:
+            err = p.stderr.strip()
+            return {"fetch_status": "done", "render_status": f"failed: {err[:80]} ... {err[-100:]}"}
+        if rnd == rc.get("checker_rounds", 3) or not cuts:
+            break
+        measured = ref8_measure(tmp)
+        new, why = newstyle.check(measured, every, rc)
+        print(f"  {bid}: checker round {rnd}: {why}" + (f" -> cut every {new} s" if new else " (ok)"))
+        if not new:
+            break
+        every = new
+    tags += ["ref8", "split" if split else "full", f"cuts{len(cuts)}"] + (["quiet"] if quiet else [])
+    try:
+        items, gtags = newstyle.graphics(plan, row, work, cfg["fonts_dir"], tpl["accent"], brand, src, w, h, split,
+                                         path, quiet, dur)
+        cmd = sticker_fx.cmd(tmp, work / f"{bid}.gfx.mp4", items)
+        if cmd:
+            pg = subprocess.run(cmd, capture_output=True, text=True)
+            if pg.returncode == 0:
+                shutil.move(str(work / f"{bid}.gfx.mp4"), str(tmp))
+                tags += gtags
+            else:
+                print(f"  note: graphics skipped ({pg.stderr.strip()[-120:]})")
+    except Exception as e:
+        print(f"  note: graphics skipped ({str(e)[:120]})")
+    try:
+        hits = [x for x in plan.get("reactions", [])]
+        if not hits and has_audio:
+            _, hits = edits.analyze(load_audio(src))
+        fp = flashes.plan(hits, None, cuts, dur, cfg.get("edits"))
+        fc = flashes.cmd(tmp, work / f"{bid}.fl.mp4", fp, render.W, render.H, dur, has_audio, cfg.get("edits"))
+        if fc:
+            pf = subprocess.run(fc, capture_output=True, text=True)
+            if pf.returncode == 0:
+                shutil.move(str(work / f"{bid}.fl.mp4"), str(tmp))
+                tags += flashes.tags(fp)
+            else:
+                print(f"  note: flashes skipped ({pf.stderr.strip()[-120:]})")
+    except Exception as e:
+        print(f"  note: flashes skipped ({str(e)[:120]})")
+    mp4, txt = output_paths(cfg["output_dir"], row, day)
+    mp4.parent.mkdir(parents=True, exist_ok=True)
+    save_preview(tmp, ass, [{"start": x["start"], "end": x["end"]} for x in words[:1]], cfg, row, day)
+    shutil.move(str(tmp), str(mp4))
+    txt.write_text(render.post_text(row, music_pick(SOUNDS, bid)), encoding="utf-8")
+    print(f"  {bid} {brand}: {dur:.0f}s, {len(words)} words ({lang}), [{','.join(tags)}] -> {mp4}")
+    return {"fetch_status": "done", "render_status": "done", "output_path": str(mp4),
+            "rendered_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "template_version": "ref8+" + ",".join(tags)}
+
+
+H_SEAM = render.H // 2
+
+
+def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, test=None):
+    """test = {"force": {skill: on/off}, "out": Path} -> render to that file only (skill test run:
+    nothing else is written)."""
+    got = fetch(row, cfg, js_runtime)
+    if isinstance(got, dict):
+        return got
+    src, w, h, dur, has_audio = got
+    work = Path(cfg["work_dir"])
     plan, used, words, lang, flags = None, src, None, "", {}
     if ecfg and has_audio and ecfg.get("remove_music"):
         used = remove_music(src, work, ecfg)
@@ -439,7 +607,8 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
         rf = reframe.analyze(used, dur, rcfg)
         if rf["facecam"] and edits.experiment_flags({}, row["batch_id"], {"split": rcfg.get("split_share", 0.5)})["split"]:
             tpl["layout"] = "split"
-            tpl["split_cam_h"] = render.split_cam_h(rf["facecam"], w, h)
+            tpl["split_band"] = rcfg.get("split_band")
+            tpl["split_cam_h"] = render.split_cam_h(rf["facecam"], w, h, band=rcfg.get("split_band"))
             rf_tags.append("split")
         if flags.get("centrelock") and tpl.get("layout") == "fill" and rf["path"]:
             share = reframe.centre_share(rf["path"], w, h)
@@ -497,6 +666,11 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
             edit_tags += add_stickers(tmp, row, cfg, tpl, w, h, style, plan, rf, end, work)
         except Exception as e:   # never lose a clip over a sticker
             print(f"  note: stickers skipped ({str(e)[:120]})")
+    if flags.get("flashes") and plan:
+        try:
+            edit_tags += add_flashes(tmp, row, plan, end, has_audio, ecfg, work)
+        except Exception as e:   # never lose a clip over a flash
+            print(f"  note: flashes skipped ({str(e)[:120]})")
     if plan:
         plan["freeze_box"] = render.freeze_box(tpl, w, h, style, bool(row.get("hook_text")))
         impact = ecfg.get(f"{plan['payoff_sfx']}_path") if plan.get("payoff_sfx") else None
@@ -545,7 +719,7 @@ def render_one(row, cfg, transcriber, day, js_runtime, ecfg=None, style=None, te
 
 SKILL_TESTS = "_skill_tests"
 TESTABLE = ("deadair", "memesfx", "shake", "freeze", "loop", "zoom", "impact", "whoosh", "replay",
-            "end_after_payoff", "bleep", "centrelock", "oneword", "stickers")
+            "end_after_payoff", "bleep", "centrelock", "oneword", "stickers", "flashes")
 
 
 def test_rows(rows, limit):
@@ -684,9 +858,14 @@ def main():
     day = datetime.now(timezone.utc).astimezone().strftime("%Y-%m-%d")
     headers = TABS[TAB]
     ok = 0
+    ref8 = (cfg.get("style_mode") == "ref8") and not use
+    editor = Editor(cfg) if ref8 else None
+    if ref8:
+        print("Style: ref8 (8 Dec reference teardown): old editing skills OFF, Gemini graphics + flashes + checker.")
     for row in todo:
         try:
-            result = render_one(row, cfg, transcriber, day, js_runtime, ecfg, style)
+            result = (render_ref8(row, cfg, transcriber, day, js_runtime, editor) if ref8 else
+                      render_one(row, cfg, transcriber, day, js_runtime, ecfg, style))
         except Exception as e:  # keep going with the other clips
             result = {"render_status": f"failed: {type(e).__name__}: {str(e)[:100]}"}
             if (Path(cfg["work_dir"]) / f"{row['batch_id']}.src.mp4").exists():

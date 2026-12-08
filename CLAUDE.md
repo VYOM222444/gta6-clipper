@@ -233,6 +233,8 @@ LiveChat tab                # live chat reactions per 10 s, written by Apps Scri
 lib/styles.py               # Style Learner measurements: cuts, zoom, shake, freeze, sound hits, frame grids [SL]
 agents/style_learner.py     # Colab: top Shorts not yet studied -> Styles tab + Drive _styles/<date>/ grids [SL]
 lib/stickers.py             # skill 'stickers': label pills, '?', arrows, hook emoji, GTA VI logo (Pillow + ffmpeg overlay) [STK]
+lib/flashes.py              # red tint flash on reactions, white flash + whip blur on cuts (one overlay pass)     [REF8]
+lib/newstyle.py             # ref8 style (8 Dec reference teardown): split 50/50, framing cuts, seam captions, Gemini graphics, checker [REF8]
 tests/                              # pytest; tests/fakes.py = in-memory sheet fakes      [S1]
 ```
 
@@ -1314,3 +1316,26 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   365 tests. Owner side: 6 + 7 Dec batches not rendered (last post 5 Dec); batches 7-9 clips since 5 Dec (supply:
   16 ready moments for 8 Dec). Alert: cuts on the beat #2 viral for stream clips (winners 43% vs 16%) since 7 Dec, not
   built (needs the owner's examples).
+- 2026-12-08 (ref8 style, owner: no test round, straight to tonight's batch): owner sent 16 screen recordings of
+  reference Shorts; measured with the reverse-video skill (Project doc claude/reference-teardown-2026-12-08.md; HF
+  blocked in the chat workspace, so no Whisper/sound models: captions by OCR, SFX not measured). Owner approved all 21
+  rules + 5 brand looks and chose: ALL old editing skills OFF for this style, overlapping rules rebuilt from the new
+  numbers, Gemini picks the graphics per clip, the gta-editing-style-analysis skill NOT used. `settings.render.style_mode`
+  = "ref8" -> `render_batch.render_ref8` (USE_SKILLS / TEST_SKILLS still use the classic renderer): `fetch` (download
+  split out of render_one) -> Whisper -> swears shown as FCK (`newstyle.mask_swears`) -> reframe -> ONE Gemini editor
+  call per clip on the YouTube window (`newstyle.ask_editor`, Flash-Lite, own budget `render.ref8.gemini` 40/day, counter
+  Drive `GTA6 Clipper/_editor_usage.json`, Colab secret GEMINI_API_KEY now loaded in cell 5; no key -> no graphics):
+  stage labels, tilted stickers, big emoji (brand set), red circle (OpenCV template tracking, stays put when lost),
+  arrow, info card, countdown, reaction times -> layout: facecam -> split 50/50 (cam cropped to fill its half), else
+  full-screen follow crop with a black title bar (hook) at the top (neon brands glow); while nobody talks (>= 1.2 s)
+  the split goes full-screen gameplay -> "framing cuts" (100% <-> 112% zoom on word starts) at an interval set so source
+  cuts + framing cuts ~ 31.4/min (`newstyle.cut_interval`; checker re-renders slower only if the cut finder sees > 1.6x
+  the references, as it misses small framing jumps) -> one-word captions, all caps, brand font, on the seam / at 62%,
+  each phrase's strongest word yellow / magenta / green in turn -> graphics pass -> `lib/flashes.py` (red tint on
+  reactions, white flash on the cut after the longest pause, whip blur on up to 4 cuts) -> Drive. Brand looks: font Anton
+  (Neon Getaway: Bebas Neue, new in settings.render.fonts; notebook cell 3 no longer stops on a font that fails to
+  download), emoji sets wasted 💀😵 / neon_wanted 🚨😈 / busted 🤡😭 / getaway 🏎️💨 / five_star 🔥⭐, stickers in the accent.
+  Not built: facecam grid (one stream per clip), sound effects (not measured yet; to measure in Colab). Classic path
+  also got: split_band 0.5 + seam captions, stickers 1.0, flashes 1.0 (only used when style_mode = classic).
+  Checked with real ffmpeg + libass on a synthetic split and full-screen clip through render_ref8 (fake Whisper, fake
+  Gemini plan). Not verified live: Gemini editor answers, circle tracking on real gameplay. 374 tests.
