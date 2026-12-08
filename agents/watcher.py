@@ -62,6 +62,17 @@ SCHEMA = {
             "works_muted": {"type": "INTEGER"},
             "emotion": {"type": "INTEGER"},
             "clean_end": {"type": "INTEGER"},
+            # story rules (8 Dec, from the style-short skill's story guide), 1-10 each
+            "hook_strange": {"type": "INTEGER"},
+            "stakes": {"type": "INTEGER"},
+            "escalation": {"type": "INTEGER"},
+            "turn": {"type": "INTEGER"},
+            "promise_paid": {"type": "INTEGER"},
+            "shows_not_tells": {"type": "INTEGER"},
+            # fit with the ref8 editing style (8 Dec, reverse-video teardown of 16 reference Shorts), 1-10 each
+            "face_reaction": {"type": "INTEGER"},
+            "talking": {"type": "INTEGER"},
+            "clear_target": {"type": "INTEGER"},
             # warnings only (owner: nothing is rejected for these), shown in the sheet
             "is_cutscene": {"type": "BOOLEAN"},
             "gta_on_screen": {"type": "BOOLEAN"},
@@ -219,6 +230,21 @@ Score each moment 1-10 on what a Short must contain (Kallaway's checklist; be st
 - `works_muted`: the story is clear with the sound off (visible action, or clear speech we can caption)
 - `emotion`: strong laugh, shock, rage or awe; the kind of clip people send to a friend
 - `clean_end`: the moment ends right after the payoff, nothing from the next scene inside the clip
+Score each moment 1-10 on the story rules every good Short follows (be strict):
+- `hook_strange`: the first second shows something strange and specific already happening on screen (a car
+  on a roof, a cop doing something absurd); that holds viewers better than a question or a slow start
+- `stakes`: something to win or lose is visible (money, wanted stars, a chase, a life, a bet)
+- `escalation`: it gets bigger or worse before the surprise, instead of staying flat
+- `turn`: the surprise / fail / twist lands late, about two thirds in or later, and changes everything
+- `promise_paid`: whatever the opening promises is paid off ON SCREEN before the clip ends
+- `shows_not_tells`: the moment is understood by watching it; it does not need someone explaining context
+Score each moment 1-10 on how well it suits our editing style (measured on 16 viral streamer-clip Shorts:
+facecam on top, one-word captions, red flash on reactions, red circle on the key thing):
+- `face_reaction`: a streamer's face is on screen and visibly reacts (scream, shock, laugh) early in the clip
+- `talking`: someone talks for most of the clip (the references talk almost non-stop); silence scores low
+- `clear_target`: there is one clear thing on screen worth pointing a circle or arrow at
+Cut to the references' rhythm: their first action lands within a quarter second, so start ON the action;
+end on the payoff or the reaction to it, never on the streamer moving on.
 Flags (true/false): `is_cutscene` (a scripted story cutscene, not the player playing), `gta_on_screen`
 (GTA 6 footage is on screen for most of the clip), `gore_or_sexual` (gore, or a sexualised focus on a body),
 `spoiler` (reveals story events or the ending).
@@ -339,6 +365,16 @@ def kallaway_score(m):
     return round(sum(xs) / len(xs), 1) if xs else ""
 
 
+STORY = ("hook_strange", "stakes", "escalation", "turn", "promise_paid", "shows_not_tells")
+STYLE_FIT = ("face_reaction", "talking", "clear_target")
+
+
+def avg_score(m, keys):
+    """Average of 1-10 scores for `keys`, or "" if Gemini gave none."""
+    xs = [max(1, min(10, int(_f(m.get(k))))) for k in keys if m.get(k) not in (None, "")]
+    return round(sum(xs) / len(xs), 1) if xs else ""
+
+
 def warnings(m):
     """Rockstar / brand-safety warnings for the sheet. The owner decided (29 Nov) these never reject."""
     w = [name for key, name in (("is_cutscene", "cutscene"), ("gore_or_sexual", "gore/sexual"),
@@ -383,6 +419,7 @@ def moments_from_answer(answer, job, used, block_ids, rules, now):
             "trick_fit": _fit(m.get("trick_fit")) if rules.get("viral_tricks") else "",
             "fit_note": (m.get("fit_note") or "")[:200] if rules.get("viral_tricks") else "",
             "kallaway": kallaway_score(m), "warnings": warnings(m),
+            "story": avg_score(m, STORY), "style_fit": avg_score(m, STYLE_FIT),
             "hook_emoji": str(m.get("hook_emoji") or "").strip()[:8],
             "logo": m.get("logo") if m.get("logo") in ("full", "vi") else "",
             "stickers": stickers_json(m, windows, start, end),

@@ -1339,3 +1339,12 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   also got: split_band 0.5 + seam captions, stickers 1.0, flashes 1.0 (only used when style_mode = classic).
   Checked with real ffmpeg + libass on a synthetic split and full-screen clip through render_ref8 (fake Whisper, fake
   Gemini plan). Not verified live: Gemini editor answers, circle tracking on real gameplay. 374 tests.
+- 2026-12-08 (Watcher taught from the two skills, owner: "do it right now"): the Watcher's same Gemini call now also
+  scores (1-10) the style-short skill's story rules: hook_strange (a strange, specific thing already happening in the
+  first second), stakes, escalation, turn (surprise ~two thirds in or later), promise_paid (the opening's promise paid
+  off on screen), shows_not_tells -> Moments `story` (average); and the fit with the ref8 editing style from the
+  reverse-video teardown: face_reaction (facecam visibly reacting early), talking (references talk almost non-stop),
+  clear_target (one thing to circle) -> Moments `style_fit`. Prompt also: start ON the action (references' first action
+  lands within ~0.25 s), end on the payoff or its reaction. Decider: + story_weight 0.3 x (story - 5) + style_fit_weight
+  0.15 x (style_fit - 5); like Kallaway these only rank, never reject (owner's 29 Nov rule). New Moments columns at the
+  end (added by ensure_tab). Only moments found from now on have the scores. 382 tests.
