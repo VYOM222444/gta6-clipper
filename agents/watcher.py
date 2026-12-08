@@ -173,6 +173,22 @@ def pick_jobs(candidates, moments, rules):
 
 # --- prompt + parsing ---------------------------------------------------------------------------
 
+STORY_TEXT = """Score each moment 1-10 on the story rules every good Short follows (be strict):
+- `hook_strange`: the first second shows something strange and specific already happening on screen (a car
+  on a roof, a cop doing something absurd); that holds viewers better than a question or a slow start
+- `stakes`: something to win or lose is visible (money, wanted stars, a chase, a life, a bet)
+- `escalation`: it gets bigger or worse before the surprise, instead of staying flat
+- `turn`: the surprise / fail / twist lands late, about two thirds in or later, and changes everything
+- `promise_paid`: whatever the opening promises is paid off ON SCREEN before the clip ends
+- `shows_not_tells`: the moment is understood by watching it; it does not need someone explaining context
+Score each moment 1-10 on how well it suits our editing style (measured on 16 viral streamer-clip Shorts:
+facecam on top, one-word captions, red flash on reactions, red circle on the key thing):
+- `face_reaction`: a streamer's face is on screen and visibly reacts (scream, shock, laugh) early in the clip
+- `talking`: someone talks for most of the clip (the references talk almost non-stop); silence scores low
+- `clear_target`: there is one clear thing on screen worth pointing a circle or arrow at
+"""
+
+
 def build_prompt(c, windows, rules):
     w, hook = rules["watcher"], rules["hook"]
     lengths = ", ".join(f"{t} {lo}-{hi} s" for t, (lo, hi) in rules.get("clip_length_seconds", {}).items())
@@ -230,20 +246,7 @@ Score each moment 1-10 on what a Short must contain (Kallaway's checklist; be st
 - `works_muted`: the story is clear with the sound off (visible action, or clear speech we can caption)
 - `emotion`: strong laugh, shock, rage or awe; the kind of clip people send to a friend
 - `clean_end`: the moment ends right after the payoff, nothing from the next scene inside the clip
-Score each moment 1-10 on the story rules every good Short follows (be strict):
-- `hook_strange`: the first second shows something strange and specific already happening on screen (a car
-  on a roof, a cop doing something absurd); that holds viewers better than a question or a slow start
-- `stakes`: something to win or lose is visible (money, wanted stars, a chase, a life, a bet)
-- `escalation`: it gets bigger or worse before the surprise, instead of staying flat
-- `turn`: the surprise / fail / twist lands late, about two thirds in or later, and changes everything
-- `promise_paid`: whatever the opening promises is paid off ON SCREEN before the clip ends
-- `shows_not_tells`: the moment is understood by watching it; it does not need someone explaining context
-Score each moment 1-10 on how well it suits our editing style (measured on 16 viral streamer-clip Shorts:
-facecam on top, one-word captions, red flash on reactions, red circle on the key thing):
-- `face_reaction`: a streamer's face is on screen and visibly reacts (scream, shock, laugh) early in the clip
-- `talking`: someone talks for most of the clip (the references talk almost non-stop); silence scores low
-- `clear_target`: there is one clear thing on screen worth pointing a circle or arrow at
-Cut to the references' rhythm: their first action lands within a quarter second, so start ON the action;
+{STORY_TEXT}Cut to the references' rhythm: their first action lands within a quarter second, so start ON the action;
 end on the payoff or the reaction to it, never on the streamer moving on.
 Flags (true/false): `is_cutscene` (a scripted story cutscene, not the player playing), `gta_on_screen`
 (GTA 6 footage is on screen for most of the clip), `gore_or_sexual` (gore, or a sexualised focus on a body),
@@ -373,6 +376,105 @@ def avg_score(m, keys):
     """Average of 1-10 scores for `keys`, or "" if Gemini gave none."""
     xs = [max(1, min(10, int(_f(m.get(k))))) for k in keys if m.get(k) not in (None, "")]
     return round(sum(xs) / len(xs), 1) if xs else ""
+
+
+# --- rescore (8 Dec): give today's ready moments the story / style_fit scores they were found without ----
+
+KALLAWAY_TEXT = """Also score Kallaway's checklist 1-10: `subject_fast` (who/what it is about is clear in 1-2 s), `surprise`,
+`payoff_fast` (the promise happens within 5-10 s), `works_muted`, `emotion`, `clean_end`.
+"""
+
+RESCORE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {"scores": {"type": "ARRAY", "items": {
+        "type": "OBJECT",
+        "properties": dict({"segment": {"type": "INTEGER"}},
+                           **{k: {"type": "INTEGER"} for k in STORY + STYLE_FIT + KALLAWAY}),
+        "required": ["segment"],
+    }}},
+    "required": ["scores"],
+}
+
+
+def rescore_jobs(moments, now, max_age_hours=48, per_call=5):
+    """Ready Watcher moments <= max_age_hours old with no `story` score, grouped per video, max per_call
+    windows per Gemini call -> [{"video_id", "title", "channel_title", "rows", "windows"}], newest first."""
+    by_vid = {}
+    for m in moments:
+        if str(m.get("source")) != "watcher" or str(m.get("gate_status")) != "ready":
+            continue
+        if str(m.get("story") or "").strip():
+            continue
+        t = _parse_time(m.get("watched_at") or m.get("created_at"))
+        if t is None or (now - t).total_seconds() > max_age_hours * 3600:
+            continue
+        s, e = _f(m.get("start_s")), _f(m.get("end_s"))
+        if e <= s:
+            continue
+        by_vid.setdefault(str(m["video_id"]), []).append((t, m))
+    jobs = []
+    for vid, items in by_vid.items():
+        items.sort(key=lambda x: _f(x[1].get("start_s")))
+        for i in range(0, len(items), per_call):
+            chunk = [m for _, m in items[i:i + per_call]]
+            jobs.append({"video_id": vid, "title": chunk[0].get("title", ""),
+                         "channel_title": chunk[0].get("channel_title", ""), "rows": chunk,
+                         "windows": [(_f(m["start_s"]), _f(m["end_s"])) for m in chunk],
+                         "newest": max(t for t, _ in items[i:i + per_call])})
+    jobs.sort(key=lambda j: j["newest"], reverse=True)
+    return jobs
+
+
+def rescore_prompt(job):
+    segs = "\n".join(f"  segment {i}: {fmt_time(s)}-{fmt_time(e)} ({int(e - s)} s)" for i, (s, e) in enumerate(job["windows"]))
+    need_k = any(not str(r.get("kallaway") or "").strip() for r in job["rows"])
+    return (f"These are already-chosen clips for vertical GTA 6 Shorts from the video "
+            f'"{job["title"]}" by {job["channel_title"]}. Each segment below IS one whole clip:\n{segs}\n'
+            "Do not pick new moments. For EVERY segment return its `segment` number and its scores.\n"
+            + STORY_TEXT + (KALLAWAY_TEXT if need_k else ""))
+
+
+def rescore_updates(answer, job):
+    """Gemini answer -> {moment_id: {"story", "style_fit"[, "kallaway"]}}; only the 2-3 score columns."""
+    out = {}
+    for sc in (answer or {}).get("scores", []):
+        try:
+            i = int(sc.get("segment"))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= i < len(job["rows"]):
+            continue
+        row = job["rows"][i]
+        upd = {"story": avg_score(sc, STORY), "style_fit": avg_score(sc, STYLE_FIT)}
+        if not str(row.get("kallaway") or "").strip() and kallaway_score(sc) != "":
+            upd["kallaway"] = kallaway_score(sc)
+        upd = {k: v for k, v in upd.items() if v != ""}
+        if upd:
+            out[str(row["moment_id"])] = upd
+    return out
+
+
+def rescore(gem, jobs, cap):
+    """Ask Gemini about each job (sequential, max `cap` calls) -> ({moment_id: updates}, notes)."""
+    updates, notes = {}, []
+    for job in jobs[:cap]:
+        vid = job["video_id"]
+        print(f"  -> rescoring {vid} ({len(job['windows'])} clips) | {job['title'][:50]}", flush=True)
+        try:
+            answer, model = gem.generate_json(video_parts(f"https://www.youtube.com/watch?v={vid}", job["windows"]),
+                                              rescore_prompt(job), RESCORE_SCHEMA)
+        except BudgetReached as e:
+            notes.append(str(e))
+            break
+        except GeminiError as e:
+            notes.append(f"{vid}: {e} (left unscored)")
+            continue
+        u = rescore_updates(answer, job)
+        updates.update(u)
+        notes.append(f"{vid} [{model}] {len(u)}/{len(job['rows'])} clips scored")
+    if len(jobs) > cap:
+        notes.append(f"{len(jobs) - cap} more video(s) left for another rescore run")
+    return updates, notes
 
 
 def warnings(m):
@@ -515,7 +617,8 @@ def run(gem, jobs, used, block_ids, rules, per_run_cap, now, max_minutes=None, c
     return out, watched_sig, watched_vid, notes
 
 
-def main():
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
     settings, rules = load_settings(), load_rules()
     wcfg = settings["gemini"]["watcher"]
     now = datetime.now(timezone.utc)
@@ -555,6 +658,20 @@ def main():
     except GeminiError as e:
         print(f"WATCHER FAILED: {e}")
         return 1
+    if argv and argv[0] == "rescore":
+        max_age = settings.get("decider", {}).get("max_moment_age_hours", 48)
+        jobs = rescore_jobs(moments, now, max_age)
+        cap = wcfg.get("rescore_max_calls", 15)
+        print(f"RESCORE: {sum(len(j['rows']) for j in jobs)} ready moments without story scores in {len(jobs)} "
+              f"call(s); Gemini calls left today: {gem.remaining()} (this run max {cap}).")
+        updates, notes = rescore(gem, jobs, cap)
+        for n in notes:
+            print(f"  {n}")
+        if updates:
+            sheets.set_values(mom_ws, TABS[TAB], "moment_id", updates)
+        print(f"Rescored {len(updates)} moments (only story / style_fit / missing kallaway written). Gemini calls "
+              f"this run: {gem.calls_this_run}; left today: {gem.remaining()}.")
+        return 0
     total = wcfg["daily_budget"] + sum((wcfg.get("model_budgets") or {}).values())
     per_run = min(math.ceil(total / wcfg.get("runs_per_day", 1)), wcfg.get("max_calls_per_run", 99))
     jobs = pick_jobs(candidates, moments, rules)

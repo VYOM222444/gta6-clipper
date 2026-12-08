@@ -1348,3 +1348,11 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   lands within ~0.25 s), end on the payoff or its reaction. Decider: + story_weight 0.3 x (story - 5) + style_fit_weight
   0.15 x (style_fit - 5); like Kallaway these only rank, never reject (owner's 29 Nov rule). New Moments columns at the
   end (added by ensure_tab). Only moments found from now on have the scores. 382 tests.
+- 2026-12-08 (Watcher rescore mode, owner wants the new scores in today's batch): `python -m agents.watcher rescore`
+  (Watcher workflow button, input mode = rescore; no Gatekeeper chain after it): ready Watcher moments <=
+  decider.max_moment_age_hours (48) old with an empty `story`, grouped per video, <= 5 moment windows per Gemini call
+  (`rescore_jobs`), Watcher budget + counter, max `gemini.watcher.rescore_max_calls` (15) calls; Gemini is told the
+  segments ARE the clips and returns only scores (`RESCORE_SCHEMA`) -> `rescore_updates` writes ONLY story /
+  style_fit (+ kallaway when it was empty) with sheets.set_values; times, quality, stickers, gate status untouched.
+  Prompt text for the scores is shared with the normal prompt (`STORY_TEXT`). 388 tests (incl. main(["rescore"]) on
+  fake sheets checking only those columns change).
