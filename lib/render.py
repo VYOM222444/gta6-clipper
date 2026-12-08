@@ -131,8 +131,12 @@ def layout_boxes(src_w, src_h, tpl):
     return W, fg_h, (H - fg_h) // 2
 
 
-def split_cam_h(facecam, src_w, src_h, lo=0.25, hi=0.42):
-    """Height of the facecam band on top of a split-screen (keeps the webcam's shape, clamped)."""
+def split_cam_h(facecam, src_w, src_h, lo=0.25, hi=0.42, band=None):
+    """Height of the facecam band on top of a split-screen (keeps the webcam's shape, clamped).
+    band (settings.render.reframe.split_band, e.g. 0.5): fixed share of the height; the webcam is
+    cropped in to fill it (8 Dec teardown: viral stream clips split ~50/50, face filling its half)."""
+    if band:
+        return int(round(H * band / 2) * 2)
     fx, fy, fw, fh = facecam
     ar = (fw * src_w) / max(fh * src_h, 1)
     return int(round(min(max(W / ar, lo * H), hi * H) / 2) * 2)
@@ -244,6 +248,8 @@ def hook_pos(tpl, src_w, src_h, style=None):
     _, fg_h, top = layout_boxes(src_w, src_h, tpl)
     vertical = top == 0
     if tpl.get("layout") == "split" and top:
+        if tpl.get("split_band"):               # captions own the seam: hook sits just above it
+            return top - int(hk["size"] * 0.75)
         return top                              # on the seam between facecam and gameplay
     y = hk.get("y", 250) if not vertical else hk.get("y_vertical", 480)
     if not st.get("title_label") and not vertical:
@@ -282,7 +288,9 @@ def build_ass(tpl, chunks, title_label, hook_text, credit, duration, src_w=1920,
     credit_y = top + fg_h + 28 if not vertical else SAFE_BOTTOM - 40
     if split:   # gameplay reaches the bottom: credit and bottom captions sit inside it
         credit_y = SAFE_BOTTOM - 40
-        if st.get("caption_position", "bottom") == "bottom":
+        if tpl.get("split_band"):   # 8 Dec teardown: captions centred on the seam (7 of 7 stream clips)
+            cap_y = top
+        elif st.get("caption_position", "bottom") == "bottom":
             cap_y = SAFE_BOTTOM - 150
     hook_y = hook_pos(tpl, src_w, src_h, st)
 

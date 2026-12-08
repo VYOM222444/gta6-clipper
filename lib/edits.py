@@ -130,7 +130,7 @@ def plan(duration, payoff, hits, flags, cfg):
         if replay:
             whooshes.append(max(0.0, round(end - 0.3, 2)))
     p = {"end": round(end, 2), "zooms": zooms, "replay": replay, "impacts": impacts,
-         "whooshes": whooshes, "payoff": payoff, "shake": None, "freeze": None}
+         "whooshes": whooshes, "payoff": payoff, "shake": None, "freeze": None, "hits": sorted(hits or [])}
     if flags.get("shake") and payoff is not None and payoff < end - 0.2:
         p["shake"] = (round(payoff, 2), round(min(end, payoff + cfg.get("shake_seconds", 0.4)), 2))
     # loop ending: not with a slow-mo replay (the clip would loop into the replay, not the action)

@@ -32,7 +32,7 @@ def test_plan_all_effects():
 def test_plan_nothing_on():
     p = edits.plan(14.0, 9.25, [4.0], {}, CFG)
     assert p == {"end": 14.0, "zooms": [], "replay": None, "impacts": [], "whooshes": [], "payoff": 9.25,
-                 "shake": None, "freeze": None, "loop": False}
+                 "shake": None, "freeze": None, "loop": False, "hits": [4.0]}
     assert edits.pass2_cmd("a", "b", p, "i", "w", CFG) is None
 
 
