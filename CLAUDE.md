@@ -1356,3 +1356,7 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   style_fit (+ kallaway when it was empty) with sheets.set_values; times, quality, stickers, gate status untouched.
   Prompt text for the scores is shared with the normal prompt (`STORY_TEXT`). 388 tests (incl. main(["rescore"]) on
   fake sheets checking only those columns change).
+- 2026-12-08 (evening render: every download failed): owner's Colab run of the 7 Dec batch: all 9 clips
+  "ffmpeg exited with code 8", example downloads + Style Learner "HTTP Error 403: Forbidden" (YouTube refusing the
+  video data; 2 sources private). yt-dlp was pinned at 2026.10.26 (six weeks old); bumped to 2026.12.6 in
+  requirements-render.txt + requirements-signals.txt. Not a ref8 problem (failed in the download, before rendering).

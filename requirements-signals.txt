@@ -1,2 +1,2 @@
 -r requirements.txt
-yt-dlp[default]==2026.10.26
+yt-dlp[default]==2026.12.6
