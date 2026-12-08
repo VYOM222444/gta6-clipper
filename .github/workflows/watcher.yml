@@ -14,6 +14,12 @@ on:
         description: "Set by the external scheduler: skip if it ran recently"
         required: false
         default: ""
+      mode:
+        description: "normal = find new moments; rescore = add story / style_fit scores to today's ready moments"
+        required: false
+        type: choice
+        options: [normal, rescore]
+        default: normal
 
 permissions:
   contents: write
@@ -78,7 +84,9 @@ jobs:
           PYTHONUNBUFFERED: "1"
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-        run: python -m agents.watcher
+          MODE: ${{ inputs.mode }}
+        run: |
+          if [ "$MODE" = "rescore" ]; then python -m agents.watcher rescore; else python -m agents.watcher; fi
       - name: Save Gemini call counter
         if: always()
         run: |
@@ -95,7 +103,7 @@ jobs:
           done
           exit 1
       - name: Start Gatekeeper (chain)
-        if: always()
+        if: always() && inputs.mode != 'rescore'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

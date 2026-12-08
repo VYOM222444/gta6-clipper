@@ -70,6 +70,7 @@
         "gemini-flash-lite-latest": 30
       },
       "max_calls_per_run": 8,
+      "rescore_max_calls": 15,
       "_budget_note": "daily_budget = Flash calls (15). Flash-Lite fallback has its own 30/day (model_budgets). Runs use at most max_calls_per_run to stay inside free GitHub minutes."
     },
     "bulk": {
