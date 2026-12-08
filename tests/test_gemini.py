@@ -425,3 +425,32 @@ def test_busy_429_all_day_fails_the_request_but_never_ends_the_day(tmp_path):
         g.generate_json([], "p", {})
     assert g.usage.used("researcher") == 0 and g.calls_this_run == 0
     assert g.remaining() == 350                # a deep run that analysed something may start the next one
+
+
+def test_retry_waits_wait_out_a_long_busy_spike(tmp_path, capsys):
+    # 7 Dec 13:29 UTC: Flash and Flash-Lite both answered 503 "high demand", the Decider waited once
+    # (45 s) and the whole batch got the simple fallback text; the Watcher was served again ~30 min
+    # later. A caller with one important request waits longer, one more round after each wait.
+    n = []
+
+    def post(url, body, key):
+        n.append(url)
+        if len(n) <= 6:                       # 3 rounds x 2 models busy
+            raise gemini.Unavailable("503 UNAVAILABLE: This model is currently experiencing high demand.")
+        return ok_answer({"ok": 9})
+    waits = []
+    g = gemini.Gemini(["flash", "lite"], 4, "decider", api_key="K", usage=usage(tmp_path), http_post=post,
+                      retry_wait=45, retry_waits=[45, 120, 300, 600], sleep=waits.append)
+    assert g.generate_json([], "p", {}) == ({"ok": 9}, "flash")
+    assert waits == [45, 120, 300] and len(n) == 7
+    assert g.usage.used("decider") == 1                      # the 503s are refunded
+    assert capsys.readouterr().out.count("every Gemini model is busy") == 3
+
+    def always_busy(url, body, key):
+        raise gemini.Unavailable("503 UNAVAILABLE")
+    waits.clear()
+    g = gemini.Gemini(["flash", "lite"], 4, "decider", api_key="K", usage=usage(tmp_path),
+                      http_post=always_busy, retry_waits=[45, 120, 300, 600], sleep=waits.append)
+    with pytest.raises(gemini.Transient):     # still busy after ~18 min: the caller uses its fallback
+        g.generate_json([], "p", {})
+    assert waits == [45, 120, 300, 600]

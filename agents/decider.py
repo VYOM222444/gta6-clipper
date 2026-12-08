@@ -8,8 +8,10 @@
             settings), spreading content types and creators across brands.
 3. write    (one Gemini text call, Flash -> Flash-Lite) hook_text, title_label, title,
             description line 1, 1-2 topic hashtags, Instagram first line, using today's
-            rising Keywords and the Researcher's SEO findings. If Gemini fails, simple text
-            is built from the Watcher's hook idea, so a batch is always made.
+            rising Keywords and the Researcher's SEO findings. If every model is busy (503), the
+            call is tried again after each of `gemini.decider.busy_waits_seconds` (~18 min in
+            all). If Gemini still fails, simple text is built from the Watcher's hook idea and
+            reason, so a batch is always made.
 4. publish  every clip is fixed to the Playbook limits, validated with publish_batch
             and written to the Batch tab (auto-approved). batches/<date>.json is saved too.
 
@@ -180,11 +182,45 @@ Clips:
 """ + "\n".join(lines)
 
 
-def fallback_text(m):
+GTA_NAME = r"(?:GTA\s*(?:6|VI)|Grand\s+Theft\s+Auto\s*(?:6|VI))"
+GTA_ANY = re.compile(rf"\b{GTA_NAME}\b", re.I)
+GTA_PLACE = re.compile(rf"[,;]?\s*\b(?:in|inside|on|from|of|for)\s+(?:the\s+)?{GTA_NAME}\b", re.I)
+GTA_LEAD = re.compile(rf"^(?:in\s+)?{GTA_NAME}\s*[:,\-–]?\s*", re.I)
+ARTICLE = re.compile(r"^(?:the|a|an)\s+", re.I)
+CLAUSE = re.compile(r",\s+|\s+(?:and|but|while|after|before|when|until|because|then)\s+", re.I)
+# "While swimming in the ocean, the player spots dolphins" -> "the player spots dolphins"
+LEAD_CLAUSE = re.compile(r"^(?:while|when|after|before|as|during|upon|once)\b[^,]{3,80},\s+", re.I)
+
+
+def fallback_title(reason, max_chars=None):
+    """The Watcher's sentence as a search-style title: "GTA 6 " + the sentence without its own
+    "in GTA 6" and leading "The" (7 Dec, Gemini busy: "GTA 6 The streamer does a wheelie on a bike
+    in GTA 6"). Longer than max_chars -> its first clause, like a headline ("... on a bike and
+    immediately crashes hard" -> "... on a bike"); finish_clip still cuts on a whole phrase."""
+    r = " ".join(str(reason or "").split()).rstrip(" .!")
+    r = GTA_LEAD.sub("", GTA_PLACE.sub("", r)).strip(" ,;:-–")
+    rest = LEAD_CLAUSE.sub("", r, count=1)
+    if rest != r and len(rest) >= 15:
+        r = rest
+    r = ARTICLE.sub("", r)
+    if not r:
+        return "GTA 6 moment"
+    title = r[0].upper() + r[1:] if GTA_ANY.search(r) else f"GTA 6 {r}"  # "Best GTA 6 easter egg" says it
+    if max_chars and len(title) > max_chars:
+        for m in CLAUSE.finditer(title):
+            if m.start() >= 20:                 # never a stub like "GTA 6 cop dies"
+                return title[:m.start()]
+    return title
+
+
+def fallback_text(m, max_chars=60):
     hook = " ".join(str(m.get("hook_idea") or m.get("reason") or "Watch this").split()[:6])
+    reason = " ".join(str(m.get("reason", "")).split())
+    full = fallback_title(reason)
+    happens = reason if GTA_ANY.search(reason) else f"GTA 6: {reason}"
     return {"hook_text": hook, "title_label": " ".join(str(m.get("style_tags", "GTA 6 moment")).split(",")[0].split()[:4]) or "GTA 6 MOMENT",
-            "title": f"GTA 6 {m.get('reason', '')}", "what_happens": f"GTA 6: {m.get('reason', '')}",
-            "topic_hashtags": [], "ig_first_line": f"GTA 6 {m.get('reason', '')}"}
+            "title": fallback_title(reason, max_chars), "what_happens": happens, "topic_hashtags": [],
+            "ig_first_line": full}
 
 
 def _cut(text, n):
@@ -199,7 +235,10 @@ def _cut(text, n):
 DANGLING = {"a", "an", "the", "and", "or", "but", "nor", "so", "with", "without", "to", "of", "for", "from",
             "in", "into", "on", "onto", "at", "by", "after", "before", "about", "as", "than", "that", "this",
             "while", "during", "until", "when", "where", "who", "which", "vs", "his", "her", "their", "its",
-            "my", "your", "our", "no", "not", "is", "are", "was", "were", "be", "&", "+"}
+            "my", "your", "our", "no", "not", "is", "are", "was", "were", "be", "&", "+",
+            # 7 Dec fallback titles: "... what a real life person would"
+            "would", "could", "should", "will", "might", "must", "what", "how", "why", "whose", "if",
+            "has", "have", "had", "does", "did"}
 # words that start the phrase a cut most likely broke off: the title ends before them
 BREAKS = {"after", "before", "about", "with", "without", "while", "during", "until", "and", "but", "or",
           "because", "since", "than", "vs", "when"}
@@ -260,7 +299,8 @@ def finish_clip(m, text, rules):
     line1 = _cut(text.get("what_happens") or m.get("reason", ""), 150)
     who = f"{credit} ({name})" if credit != name else credit
     description = f"{line1}\n🎥 Clip from {who}\n{pk['disclaimer']}"
-    ig1 = _cut(text.get("ig_first_line") or title, pk.get("ig_first_line_max_chars", 125))
+    # whole phrases like the title (7 Dec: "... wiping out an NPC sitting on a")
+    ig1 = _cut_title(text.get("ig_first_line") or title, pk.get("ig_first_line_max_chars", 125))
     ig_who = f"{name} ({credit} on YouTube)" if credit != name else name
     ig = f"{ig1}\n🎥 {ig_who}\n{pk['disclaimer']}\n\n{hashtags}"
     return {"moment_id": str(m["moment_id"]), "brand": m["_brand"], "content_type": m.get("content_type") or "chaos",
@@ -319,6 +359,17 @@ def hook_guidance(playbook_rows, settings):
     return out
 
 
+def make_gemini(settings, **kw):
+    """The day's one text call: when every model is busy (503 "high demand"), wait and try again
+    after each of `busy_waits_seconds` (21, 22, 24 Nov and 7 Dec: one 45 s wait wasn't enough and
+    the whole batch got the simple fallback text). The Decider's 503s are refunded, so waiting
+    costs no budget; the evening render starts hours later."""
+    gcfg = settings["gemini"]["decider"]
+    kw.setdefault("usage", Usage(USAGE_FILE))
+    return Gemini(gcfg["models"], gcfg["daily_budget"], "decider", retry_wait=45,
+                  retry_waits=gcfg.get("busy_waits_seconds"), requests_per_minute=5, **kw)
+
+
 def plan(moments, tracker, candidates, batch_rows, settings, rules, now):
     """Returns (batch_dict, picked_with_brand) without any Gemini text."""
     cfg = settings["decider"]
@@ -367,17 +418,16 @@ def main():
         print("Nothing to add (targets reached or no ready moments).")
         return 0
 
-    gcfg = settings["gemini"]["decider"]
     try:
-        gem = Gemini(gcfg["models"], gcfg["daily_budget"], "decider", usage=Usage(USAGE_FILE),
-                     retry_wait=45, requests_per_minute=5)
+        gem = make_gemini(settings)
     except GeminiError as e:
         print(f"note: {e}")
         gem = None
     texts, how = write_text(gem, picked, keywords, seo, rules, hook_style)
     print(f"Text: {how}. Keywords used: {', '.join(keywords) or 'none'}.")
 
-    batch["clips"] = [finish_clip(m, texts.get(i) or fallback_text(m), rules) for i, m in enumerate(picked, 1)]
+    n = rules["packaging"]["title_max_chars"]
+    batch["clips"] = [finish_clip(m, texts.get(i) or fallback_text(m, n), rules) for i, m in enumerate(picked, 1)]
     moments_by_id = {str(m["moment_id"]): m for m in moments}
     good, bad = publish_batch.build_rows(batch, moments_by_id, batch_rows, settings, rules)
     for clip_id, problems in bad:

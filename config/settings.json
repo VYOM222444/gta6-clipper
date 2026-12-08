@@ -98,7 +98,8 @@
         "gemini-flash-lite-latest"
       ],
       "daily_budget": 4,
-      "_note": "One text-only call per evening batch (+ retries). Own counter data/gemini_usage_decider.json."
+      "busy_waits_seconds": [45, 120, 300, 600],
+      "_note": "One text-only call per evening batch (+ retries). Own counter data/gemini_usage_decider.json. When every model is busy (503), one more try after each wait (~18 min in all; 503s are refunded); keep decider.yml's timeout above their sum."
     }
   },
   "schedules": {

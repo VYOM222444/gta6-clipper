@@ -203,3 +203,11 @@ def test_chain_starts_retry_a_github_api_502():
                     assert re.search(r"for i in 1 2 3; do\n\s+gh (api -X POST|workflow run) .* && exit 0\n"
                                      r"\s+sleep \d+\n\s+done\n\s+exit 1", step), (wf.name, job, step[:90])
     assert starts == 6
+
+
+def test_decider_timeout_covers_its_gemini_waits():
+    # The Decider waits up to sum(busy_waits_seconds) for a busy Gemini: the job must not be killed first.
+    settings = json.loads((WF.parent.parent / "config" / "settings.json").read_text(encoding="utf-8"))
+    waits = settings["gemini"]["decider"]["busy_waits_seconds"]
+    minutes = int(re.search(r"timeout-minutes: (\d+)", jobs("decider.yml")["decide"]).group(1))
+    assert minutes * 60 >= sum(waits) + 5 * 60, (minutes, waits)

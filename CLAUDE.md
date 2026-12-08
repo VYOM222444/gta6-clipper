@@ -1299,3 +1299,18 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   duplicates dropped; unknown duration: unchanged); 6 windows that ended up to 23 s past the end but started >= 27 s
   inside had always worked. 361 tests. Owner side: last posts 2 Dec (3 Dec batch rendered, 4 Dec not); emoji / sticker
   pop-ups #1 viral for stream clips (50% vs 23%): the skill is built (2 Dec) but still OFF and untested.
+- 2026-12-08 (health check): all 41 runs green (chain 4/4 + 1 live-mode chain, LiveChat: 1 stream, 346 bins; Researcher
+  276 analyses for 350 calls by the deep chain 09:04-09:45 UTC 7 Dec, one run spent 64 calls on 503s (counted on purpose
+  since 5 Dec); Watcher 17 new moments, all ready with trick_fit / kallaway / stickers, 11 of 45 calls; no quota errors,
+  one bare 429 handled as busy). The 7 Dec batch (9 clips) got the simple fallback text: both models answered 503 "high
+  demand", the Decider waited once (45 s) and gave up (also 21, 22, 24 Nov: 4 of ~23 batches). The fallback titles were
+  broken: "GTA 6 The streamer does a wheelie on a bike in GTA 6", "... what a real life person would", Instagram line
+  "... sitting on a" (278 of the 391 Watcher moments so far would have got a defective fallback title). Fix:
+  `lib/gemini` `retry_waits` (one more round after each wait when every model is busy); `decider.make_gemini` waits
+  `gemini.decider.busy_waits_seconds` [45, 120, 300, 600] (~18 min; the Decider's 503s are refunded; decide job timeout
+  10 -> 30 min; the owner renders hours later). `decider.fallback_title` = "GTA 6 " + the Watcher's reason without its
+  own "in GTA 6", leading "The" or "While ...," clause, first clause when too long; description line 1 without a second
+  "GTA 6:"; Instagram first line cut on a whole phrase (`_cut_title`); modal verbs / wh-words never end a title.
+  365 tests. Owner side: 6 + 7 Dec batches not rendered (last post 5 Dec); batches 7-9 clips since 5 Dec (supply:
+  16 ready moments for 8 Dec). Alert: cuts on the beat #2 viral for stream clips (winners 43% vs 16%) since 7 Dec, not
+  built (needs the owner's examples).
