@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 
 from agents import decider, publish_batch
@@ -173,3 +174,63 @@ def test_trick_fit_is_a_small_bonus_quality_still_decides():
     # a better moment that fits badly still beats a worse moment that fits perfectly
     assert decider.moment_score({**mom("a", "v", quality=9), "trick_fit": "1"}, "", NOW, cfg) > \
         decider.moment_score({**mom("b", "v", quality=8), "trick_fit": "10"}, "", NOW, cfg)
+
+
+def test_decider_waits_minutes_for_a_busy_gemini(tmp_path):
+    # 21, 22, 24 Nov and 7 Dec: every model answered 503 for over a minute, the Decider gave up after one
+    # 45 s wait and the day's whole batch got the simple fallback text. Now it tries again after each of
+    # settings gemini.decider.busy_waits_seconds before falling back.
+    from lib import gemini
+    from lib.gemini import Usage
+    waits, t, n = [], [0.0], []
+
+    def sleep(s):
+        waits.append(s)
+        t[0] += s
+
+    def post(url, body, key):
+        n.append(url)
+        if len(n) <= 6:
+            raise gemini.Unavailable("503 UNAVAILABLE: This model is currently experiencing high demand.")
+        return {"candidates": [{"content": {"parts": [{"text": json.dumps({"clips": [
+            {"n": 1, "hook_text": "This bike had other plans", "title_label": "BIKE FAIL",
+             "title": "GTA 6 wheelie fail 💀", "what_happens": "GTA 6 wheelie ends in a crash",
+             "topic_hashtags": ["GTA6Bike"], "ig_first_line": "GTA 6 wheelie fail 💀"}]})}]}}]}
+    gem = decider.make_gemini(S, api_key="K", usage=Usage(tmp_path / "u.json"), http_post=post,
+                              sleep=sleep, clock=lambda: t[0])
+    texts, how = decider.write_text(gem, [mom("a", "v")], [], "", R)
+    assert texts[1]["title"] == "GTA 6 wheelie fail 💀" and "simple text" not in how
+    assert [w for w in waits if w > 12] == [45, 120, 300]        # (12 s = request pacing)
+    assert sum(S["gemini"]["decider"]["busy_waits_seconds"]) >= 10 * 60
+
+
+def test_fallback_text_reads_like_a_title():
+    # 7 Dec (Gemini busy): "GTA 6 The streamer does a wheelie on a bike in GTA 6", "GTA 6 The streamer
+    # imagines what a real life person would", Instagram "... wiping out an NPC sitting on a"
+    def title(reason):
+        m = {**mom("v1-g100", "v1"), "reason": reason, "_brand": "wasted_again"}
+        return decider.finish_clip(m, decider.fallback_text(m), R)
+    c = title("The streamer does a wheelie on a bike in GTA 6 and immediately crashes hard into the asphalt.")
+    assert c["title"] == "GTA 6 streamer does a wheelie on a bike"
+    assert c["description"].startswith("The streamer does a wheelie on a bike in GTA 6 and")   # no "GTA 6:" twice
+    c = title("The streamer imagines what a real life person would look like sneaking around a military base.")
+    assert c["title"].lower().count("gta 6") == 1 and not c["title"].endswith("would")
+    assert title("The streamer books an Uber in GTA 6 and is shocked to see the price is $436.")["title"] == \
+        "GTA 6 streamer books an Uber"
+    assert title("While swimming in the ocean, the player spots a group of dolphins jumping out of the water.")[
+        "title"] == "GTA 6 player spots a group of dolphins jumping out"
+    assert title("Best GTA 6 easter egg found under the pier")["title"] == "Best GTA 6 easter egg found under the pier"
+    assert title("")["title"] == "GTA 6 moment"
+    for reason in ("The player flips their taxi over a hill and receives a ride cancellation notification.",
+                   "A convenience store clerk is so impressed by the vintage gun used to rob him that he refuses"):
+        c = title(reason)
+        good, bad = publish_batch.build_rows({"batch_id": "2026-12-07", "clips": [c]},
+                                             {"v1-g100": {**mom("v1-g100", "v1"), "reason": reason}}, [], S, R)
+        assert bad == [], bad
+        assert c["title"].lower().startswith("gta 6 ") and not c["title"].lower().startswith("gta 6 the ")
+    # the Instagram first line is cut on a whole phrase too (Gemini's or the fallback's)
+    m = {**mom("v1-g100", "v1"), "_brand": "wasted_again"}
+    ig = decider.finish_clip(m, {"title": "GTA 6 bike fail", "ig_first_line":
+                                 "GTA 6 The player speeds on a bicycle, hits a curb, and flips violently into a "
+                                 "hedge while wiping out an NPC sitting on a bench."}, R)["ig_caption"].split("\n")[0]
+    assert ig == "GTA 6 The player speeds on a bicycle, hits a curb, and flips violently into a hedge"

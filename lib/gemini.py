@@ -7,7 +7,10 @@
   counter uses the Pacific date. The workflow commits the file after each run.
 - Tries each model in the configured list; a 404 (unknown model name) drops it for the run,
   a 503 ("high demand") moves on to the next model for that request. If every model is
-  busy, waits `retry_wait` seconds and tries the list once more.
+  busy, waits `retry_wait` seconds and tries the list once more. A caller with one important
+  request (the Decider) passes `retry_waits` instead, e.g. [45, 120, 300, 600]: one more round
+  after each wait, so a busy spike of ~15 min is waited out (7 Dec: the whole batch got the
+  simple fallback text after one 45 s wait).
 - Per-minute 429s are NOT counted against the daily budget; a per-minute 429 waits the time
   Google asks for (<= 60 s) and retries once. 503s are not counted either, EXCEPT for callers that
   pass count_unavailable=True (the Researcher): Google's daily free-tier request count includes
@@ -226,7 +229,7 @@ class Gemini:
     def __init__(self, models, daily_budget, bucket, api_key=None, usage=None,
                  http_post=_http_post, retry_wait=30, sleep=time.sleep,
                  requests_per_minute=None, clock=time.monotonic, model_budgets=None,
-                 count_unavailable=False):
+                 count_unavailable=False, retry_waits=None):
         self.api_key = api_key if api_key is not None else os.environ.get(ENV_VAR, "")
         if not self.api_key:
             raise GeminiError(
@@ -249,6 +252,8 @@ class Gemini:
         # share Flash-Lite's free daily limit with the Watcher's fallback and the Decider
         self.count_unavailable = count_unavailable
         self.retry_wait = retry_wait
+        # seconds to wait before each extra round when every model is busy (overrides retry_wait)
+        self.retry_waits = [float(w) for w in retry_waits] if retry_waits else None
         self._sleep = sleep
         self._clock = clock
         self._lock = threading.Lock()
@@ -280,12 +285,19 @@ class Gemini:
 
     def generate_json(self, parts, prompt, schema, temperature=0.4, media_resolution="MEDIA_RESOLUTION_LOW"):
         """Answer from the first model that serves the request. If all are busy, wait
-        `retry_wait` s and go through the list once more (unless retry_wait is None)."""
-        rounds = 1 if self.retry_wait is None else 2
+        `retry_wait` s and go through the list once more (unless retry_wait is None), or with
+        `retry_waits`, one more round after each of those waits."""
+        if self.retry_waits is not None:
+            waits = list(self.retry_waits)
+        else:
+            waits = [] if self.retry_wait is None else [self.retry_wait]
         last = None
-        for r in range(rounds):
+        for r in range(len(waits) + 1):
             if r:
-                self._sleep(self.retry_wait)
+                if self.retry_waits is not None:   # one important request: say why the run waits
+                    print(f"note: every Gemini model is busy ({str(last)[:90]}); waiting "
+                          f"{waits[r - 1]:.0f} s, then trying again ({r} of {len(waits)})", flush=True)
+                self._sleep(waits[r - 1])
             try:
                 return self._try_models(parts, prompt, schema, temperature, media_resolution)
             except Transient as e:
