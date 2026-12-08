@@ -96,6 +96,10 @@ def moment_score(m, label, now, cfg):
     k = str(m.get("kallaway") or "").strip()
     if k:   # Kallaway checklist (29 Nov, owner: rank low scores lower, never reject)
         s += cfg.get("kallaway_weight", 0.3) * (_f(k) - 5)
+    for key, w in (("story", cfg.get("story_weight", 0.3)), ("style_fit", cfg.get("style_fit_weight", 0.15))):
+        v = str(m.get(key) or "").strip()
+        if v:   # 8 Dec: story rules (style-short) + ref8 style fit (reverse-video); rank lower, never reject
+            s += w * (_f(v) - 5)
     found = re.match(r"(\d+) Shorts already", str(m.get("saturation", "")))
     if found:
         s -= cfg["partly_clipped_penalty"] * int(found.group(1))
