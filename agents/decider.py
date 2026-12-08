@@ -115,6 +115,9 @@ def pick(moments, tracker, cand, now, cfg, n):
         t = parse_time(m.get("watched_at") or m.get("created_at"))
         if t and now - t > timedelta(hours=cfg["max_moment_age_hours"]):
             continue
+        st = str(m.get("story") or "").strip()
+        if st and _f(st) < cfg.get("min_story", 0):   # 8 Dec, owner: weak story (< 6/10) never gets in
+            continue
         fresh.append((moment_score(m, labels.get(str(m["video_id"])), now, cfg), m))
     fresh.sort(key=lambda x: -x[0])
     per_video, per_creator, out = {}, {}, []

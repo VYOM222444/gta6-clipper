@@ -1360,3 +1360,22 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   "ffmpeg exited with code 8", example downloads + Style Learner "HTTP Error 403: Forbidden" (YouTube refusing the
   video data; 2 sources private). yt-dlp was pinned at 2026.10.26 (six weeks old); bumped to 2026.12.6 in
   requirements-render.txt + requirements-signals.txt. Not a ref8 problem (failed in the download, before rendering).
+- 2026-12-08 (ref8 review loop, round 1): owner's 8 rendered 8 Dec clips measured with the reverse-video skill against
+  the 16 references (Project doc claude/ref8-loop-log.md). Right already: cut pace (median 30/min vs 31.4), caption
+  size (4.4-5.0% vs 4.65%), one word, all caps, colour words, -14 LUFS. Owner chose many fixes per round (a re-render
+  is slow): (1) whip blur now in the main pass BEFORE the captions (`newstyle.main_cmd(whips=)`), so the hook bar,
+  captions and graphics never blur; red / white flashes stay on top. (2) stage labels / stickers max 3 words
+  (`short_text`), labels shrink to fit (`fit_size`). (3) clips: minimum 8 s for every content type (rules
+  clip_length_seconds, watcher.clip_min_seconds; was 15-20, 6 of 8 clips were padded to exactly 15 s and ended
+  mid-word); the renderer ends right after the last finished sentence (else a pause between words) >= 8 s in
+  (`newstyle.clean_end`, tag `end`). (4) first framing cut at ~0.3 s (refs 0.23 s); caption hold max 0.7 s
+  (`ref8.caption_max_hold`). (5) part-time facecams: 16 samples, cam seen in >= 35% of them (`ref8.face_samples`,
+  `face_min_share`); where the cam is off screen (`reframe.absent_spans`, >= 2 samples missing) the gameplay goes
+  full screen (tag `camgaps`). (6) graphics "full" (owner): Gemini editor asked for heavy graphics (>= 1 emoji, >= 1
+  circle or arrow, >= 3 labels/stickers, ~1 per 2 s; limits raised) and `ensure_graphics` adds an emoji on the
+  biggest reaction when Gemini gave none. (7) the source creator's own burned-in captions: Gemini returns
+  `source_captions_top`, the renderer crops the source above it (tag `capcrop`; circles/arrows mapped on the cropped
+  frame). (8) Decider: moments with a story score < `decider.min_story` (6) never get into a batch (owner; empty story
+  = not scored yet, allowed). Kept as is (owner): mild facecam boost, GTA V footage allowed. Findings not fixed:
+  7 of 8 sources had no facecam at all; clip 02 opened on 5 s of flat underwater green (story gate should stop
+  those). Checked on synthetic split + full clips through render_ref8. 400 tests.

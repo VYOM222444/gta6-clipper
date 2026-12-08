@@ -80,23 +80,23 @@
   },
   "clip_length_seconds": {
     "chaos": [
-      15,
+      8,
       30
     ],
     "reaction": [
-      15,
+      8,
       30
     ],
     "news": [
-      20,
+      8,
       40
     ],
     "secret": [
-      20,
+      8,
       40
     ],
     "tip": [
-      20,
+      8,
       40
     ]
   },
@@ -212,7 +212,7 @@
     "max_windows_per_call": 5,
     "whole_video_max_seconds": 900,
     "min_quality": 6,
-    "clip_min_seconds": 12,
+    "clip_min_seconds": 8,
     "clip_max_seconds": 45,
     "overlap_seconds": 20,
     "max_run_minutes": 22,
