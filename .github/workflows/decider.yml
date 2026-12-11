@@ -47,16 +47,18 @@ jobs:
           # backup cron 7-22 h late (2 Dec 11:21 UTC: 1 Dec's cron made an early batch and the evening
           # run was skipped). A second run the same day just tops the batch up with newer moments.
           hours=10
-          runs='.workflow_runs[] | select(.event != "schedule") | .id'
+          runs='.workflow_runs[] | select(.conclusion == "success" and .event != "schedule") | .id'
           if [ "${{ github.event_name }}" = "schedule" ]; then
             hours=20
-            runs='.workflow_runs[].id'
+            runs='.workflow_runs[] | select(.conclusion == "success") | .id'
           fi
           # GitHub's API sometimes answers 502 (4 Dec: it killed Scout's guard and skipped a chain): each
           # call is tried 3 times; if GitHub still fails, run anyway (a second run only tops the batch up).
           api() { for wait in 5 15 0; do out=$(gh api "$@") && { printf '%s\n' "$out"; return 0; }; [ "$wait" = 0 ] && return 1; sleep "$wait"; done; }
           last=""; ok=1
-          ids=$(api "repos/$GITHUB_REPOSITORY/actions/workflows/decider.yml/runs?status=success&per_page=8" -q "$runs") || ok=0
+          # GitHub's `runs?status=success` list leaves out some successful runs (10 Dec 13:29 UTC: the guard
+          # missed it and the 17 h late cron made an early 7-clip batch): list every run, filter here.
+          ids=$(api "repos/$GITHUB_REPOSITORY/actions/workflows/decider.yml/runs?per_page=30" -q "$runs") || ok=0
           for id in $ids; do
             last=$(api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" -q '.jobs[] | select(.name=="decide" and .conclusion=="success") | .started_at') || { ok=0; break; }
             [ -n "$last" ] && break
