@@ -1379,3 +1379,15 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   = not scored yet, allowed). Kept as is (owner): mild facecam boost, GTA V footage allowed. Findings not fixed:
   7 of 8 sources had no facecam at all; clip 02 opened on 5 s of flat underwater green (story gate should stop
   those). Checked on synthetic split + full clips through render_ref8. 400 tests.
+- 2026-12-11 (health check): all 47 runs green (chain 4/4 + 1 live-mode chain; Researcher 350/350 calls by the deep chain
+  18:59-19:58 UTC 10 Dec = 304 Shorts analysed, so the 02:02 daily and the late fresh run had no calls left; Watcher 17
+  new moments, 16 ready, all with trick_fit / kallaway / story, 14 of 45 calls; Decider 10 Dec = 23 clips; no quota
+  errors). Fixed: GitHub's `runs?status=success` list leaves out some successful runs (~2%: 2 of 59 Scout, 2 of 44
+  Decider, 1 of 58 Researcher runs; the unfiltered list has them all), and all 4 guards read it. Scout's 19:05 UTC run
+  was missing, so the 23:26 backup cron ran a chain 4.4 h after it (the 01:05 scheduler start was then skipped); the
+  Decider's 13:29 UTC run was missing, so 10 Dec's 12:53 UTC cron, delivered 17 h late (06:13 UTC 11 Dec), made an
+  early 7-clip 11 Dec batch at 11:43 IST (the evening scheduler run still tops it up). Guards now list the last 30 runs
+  unfiltered and keep `conclusion == "success"` themselves (8 -> 30: a day of deep runs can push the daily Researcher
+  run past 8). The test fake answers `?status=success` like GitHub (a run left out). Checked read-only against the
+  live API (the Decider guard now sees 10 Dec 13:29). No new-trick alert (viral top 3 for stream clips all built).
+  Owner side: last YouTube post 5 Dec; 10 Dec batch (23) not rendered. 404 tests.
