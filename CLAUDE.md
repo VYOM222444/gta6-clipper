@@ -1391,3 +1391,15 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   run past 8). The test fake answers `?status=success` like GitHub (a run left out). Checked read-only against the
   live API (the Decider guard now sees 10 Dec 13:29). No new-trick alert (viral top 3 for stream clips all built).
   Owner side: last YouTube post 5 Dec; 10 Dec batch (23) not rendered. 404 tests.
+- 2026-12-13 (health check): all 39 runs in 24 h green (chain 4/4; Decider 12 Dec = 9 clips, every usable moment;
+  Researcher 350/350 calls by the deep chain 22:47-23:37 UTC 12 Dec = 347 Shorts analysed; Watcher 15 new moments, 13
+  usable, all with trick_fit / kallaway / story, 14 calls; no quota errors). Fixed: `alerts.new_trick` said "NEW VIRAL
+  TRICK not built yet: emoji / sticker pop-ups" (#1-#3 since 12 Dec) while ref8's Gemini graphics put emoji + stickers on
+  every clip since 8 Dec (Batch tags `emoji,sticker`) and classic stickers are at 1.0: lib/skills `emoji_or_stickers`
+  was never flipped to have=True. Now it counts as built (HAVE IT, Examples have_skill yes, part of `style.viral_tricks`
+  for the Watcher's trick_fit). On today's sheet the alert becomes "no unbuilt trick in the viral top 5" (on the 02:03
+  data: voiceover narration #5, 12 winners). New test: every trick a switched-on renderer skill adds must count as
+  built. Built on #95 (unmerged) so the two CLAUDE.md entries can't conflict. Not fixed (owner's call): batch clip
+  2026-12-12-05 + 2 ready moments come from The Weeknd's Game Awards performance video (casgaAIJcSs, song + cutscenes:
+  claim risk); LiveChat idle since 12 Dec 07:47 UTC (no live stream in Scout's top 50). Owner side: last YouTube post
+  5 Dec; 18 ref8 clips of 8-9 Dec rendered, not posted; 10-12 Dec batches (46 clips) not rendered. 405 tests.

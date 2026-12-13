@@ -28,7 +28,9 @@ SKILLS = {
     # not built yet
     "split_screen_facecam": ("split-screen facecam", lambda f: f.get("layout") == "split_screen_facecam", True),  # experiment
     "slow_motion": ("slow motion inside the clip", lambda f: f.get("slow_motion") is True, False),
-    "emoji_or_stickers": ("emoji / sticker pop-ups", lambda f: f.get("emoji_or_stickers") is True, False),
+    # built: lib/stickers.py (classic, experiments.stickers) + ref8's Gemini graphics (emoji, stickers, labels) on every
+    # clip since 8 Dec
+    "emoji_or_stickers": ("emoji / sticker pop-ups", lambda f: f.get("emoji_or_stickers") is True, True),
     "loop_ending": ("loop ending", lambda f: f.get("loop_ending") is True, True),
     "sfx_riser": ("riser sound", lambda f: "riser" in (f.get("sound_effects") or []), False),
     "sfx_record_scratch": ("record-scratch sound", lambda f: "record_scratch" in (f.get("sound_effects") or []), False),
