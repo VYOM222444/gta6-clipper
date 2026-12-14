@@ -53,3 +53,15 @@ def test_tricks_the_renderer_adds_count_as_built():
         assert skills.SKILLS["emoji_or_stickers"][2]
     if (render.get("reframe") or {}).get("split_share", 0) > 0:
         assert skills.SKILLS["split_screen_facecam"][2]
+
+
+def test_ref8_cut_pace_counts_as_fast_cuts():
+    """14 Dec: alerts.new_trick asked the owner for 'fast cuts (8+ cuts)' examples (#1 viral for stream clips)
+    while ref8 cuts every clip at the references' pace (31.4/min): a 15 s clip with no cuts of its own gets 8."""
+    from lib import newstyle
+    render = load_settings()["render"]
+    if render.get("style_mode") != "ref8":
+        return
+    every = newstyle.cut_interval(0, render["ref8"])
+    assert len(newstyle.framing_cuts([], 15.0, every=every)) >= 8
+    assert skills.SKILLS["fast_cuts"][2], "ref8 cuts fast, but lib/skills says fast_cuts is not built"

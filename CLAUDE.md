@@ -1403,3 +1403,17 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   2026-12-12-05 + 2 ready moments come from The Weeknd's Game Awards performance video (casgaAIJcSs, song + cutscenes:
   claim risk); LiveChat idle since 12 Dec 07:47 UTC (no live stream in Scout's top 50). Owner side: last YouTube post
   5 Dec; 18 ref8 clips of 8-9 Dec rendered, not posted; 10-12 Dec batches (46 clips) not rendered. 405 tests.
+- 2026-12-14 (health check): all 51 runs in 24 h green (one Researcher cron cancelled while the deep chain ran; chain
+  4/4 + 4 live-mode chains, LiveChat 4 streams / 856 bins; Decider 13 Dec = 10 clips, every usable moment; Researcher
+  350/350 calls by the deep chain 13:56-14:40 UTC 13 Dec = 324 Shorts analysed; Watcher 6 new usable moments, all with
+  trick_fit / kallaway / story / style_fit; no quota errors). Fixed: (1) `alerts.new_trick` said "NEW VIRAL TRICK not
+  built yet: fast cuts (8+ cuts)" (#1 for stream clips, 8 winners, since 13 Dec) while ref8's framing cuts keep every
+  clip at the references' 31.4 cuts/min (8 cuts in a 15 s clip; the Batch tag cutsN counts only the added cuts):
+  lib/skills `fast_cuts` now counts as built. On today's data (with #96) the alert becomes "no unbuilt trick in the
+  viral top 5" and `style.viral_tricks` = fast cuts, zoom punch-ins, split-screen facecam. (2) Gemini answered 403 for
+  two normal long uploads (-G3CZGKilpI, LDdxaVOHa-U; first tried 15 h / 8 h after publishing, probably age-restricted)
+  on every run: 8 of the Watcher's 15 calls in 24 h, all on Flash, and each new Signals window restarted the 24 h
+  wait. Since 28 Nov every 403 that cleared was a live VOD (9, within 0.5-4 h). Now a normal upload (kind long /
+  short) refused twice -> watch_failed (`watcher.upload_refused_again`); streams keep waiting. Built on #96
+  (unmerged). Owner side: 10-13 Dec batches (56 clips) not rendered, last YouTube post 5 Dec; the 13 Dec batch has 2
+  more clips (05, 08) from The Weeknd's Game Awards video casgaAIJcSs. 407 tests.
