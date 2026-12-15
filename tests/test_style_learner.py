@@ -243,7 +243,7 @@ def test_card_schema_tricks_are_skill_keys():
     assert sch["properties"]["tricks"]["items"]["enum"] == list(SKILLS)
 
 
-def top_row(i, fmt="stream_clip", tricks="zoom_ins emoji_or_stickers", cuts=8.0, card=True, **kw):
+def top_row(i, fmt="stream_clip", tricks="zoom_ins slow_motion", cuts=8.0, card=True, **kw):
     r = {"video_id": f"t{i}", "source": "top", "status": "studied", "format": fmt, "views": str(100000 * (i + 1)),
          "cuts_per_10s": cuts, "zooms": 2, "duration_s": 20, "sfx_count": 2, "hook_energy": 6, "words_per_s": 3,
          "first_cut_s": 0.8, "ending": "loop", "energy_shape": "front_loaded",
@@ -258,7 +258,7 @@ def test_gap_rows():
              "duration_s": 20, "sfx_count": 2, "hook_energy": 6, "words_per_s": 3, "first_cut_s": 5,
              "ending": "runs_on", "energy_shape": "front_loaded"} for i in range(3)]
     g = {r["video_id"]: r for r in styles.gap_rows(top + ours, "now")}
-    assert g["gap:stream_clip:emoji_or_stickers"]["status"] == "BUILD NEXT"
+    assert g["gap:stream_clip:slow_motion"]["status"] == "BUILD NEXT"
     assert g["gap:stream_clip:zoom_ins"]["status"] == "HAVE IT"
     assert g["gap:stream_clip:new:red_arrow"]["status"] == "NEW TRICK"
     assert g["gap:stream_clip:cuts_per_10s"]["status"] == "DIFFERENT"

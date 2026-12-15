@@ -28,13 +28,17 @@ SKILLS = {
     # not built yet
     "split_screen_facecam": ("split-screen facecam", lambda f: f.get("layout") == "split_screen_facecam", True),  # experiment
     "slow_motion": ("slow motion inside the clip", lambda f: f.get("slow_motion") is True, False),
-    "emoji_or_stickers": ("emoji / sticker pop-ups", lambda f: f.get("emoji_or_stickers") is True, False),
+    # built: lib/stickers.py (classic, experiments.stickers) + ref8's Gemini graphics (emoji, stickers, labels) on every
+    # clip since 8 Dec
+    "emoji_or_stickers": ("emoji / sticker pop-ups", lambda f: f.get("emoji_or_stickers") is True, True),
     "loop_ending": ("loop ending", lambda f: f.get("loop_ending") is True, True),
     "sfx_riser": ("riser sound", lambda f: "riser" in (f.get("sound_effects") or []), False),
     "sfx_record_scratch": ("record-scratch sound", lambda f: "record_scratch" in (f.get("sound_effects") or []), False),
     "sfx_meme_sound": ("meme sounds", lambda f: "meme_sound" in (f.get("sound_effects") or []), True),
     "sfx_ding": ("ding sound", lambda f: "ding" in (f.get("sound_effects") or []), True),
-    "fast_cuts": ("fast cuts (8+ cuts)", lambda f: (f.get("cuts") or 0) >= 8, False),
+    # built: ref8's framing cuts (lib/newstyle.framing_cuts) keep source + added cuts at the references' pace,
+    # render.ref8.target_cuts_per_min = 31.4/min (~8 cuts in a 15 s clip), on every clip since 8 Dec
+    "fast_cuts": ("fast cuts (8+ cuts)", lambda f: (f.get("cuts") or 0) >= 8, True),
     "cuts_on_beat": ("cuts on the beat", lambda f: f.get("cuts_on_beat") is True, False),
     "voiceover": ("voiceover narration", lambda f: f.get("voiceover") is True, False),
 }
