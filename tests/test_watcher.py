@@ -233,8 +233,44 @@ def test_stream_recording_not_processed_yet_waits_instead_of_failing(monkeypatch
     jobs = watcher.pick_jobs([cand("a", kind="live_vod", dur="0")], [fresh], RULES)
     _, wsig, wvid, notes = watcher.run(gem, jobs, set(), set(), RULES, 4, NOW)
     assert wvid == {"a": "watch_wait"} and wsig == {}      # windows stay pending: retried next run
-    assert gem.calls_this_run == 1                         # every model gives the same answer
+    assert gem.calls_this_run == 2                         # each model asked once: all refused
     assert any("retry next run" in n for n in notes)
+
+
+def test_video_flash_refuses_is_watched_by_flash_lite(monkeypatch, tmp_path):
+    # 14 Dec: Flash answered 403 for LDdxaVOHa-U (CoryxKenshin) at 07:06 and 08:33 UTC; at 13:06 Flash was busy, the
+    # request went to Flash-Lite, which opened it: 7 ready moments in 24 h. Real client, real error parsing:
+    # the refused video must reach the next model in the same run, not wait (or be given up as a refused upload).
+    import io
+    import json
+    import urllib.error
+
+    from lib import gemini
+
+    asked = []
+
+    def answer(req, timeout=None):
+        model = req.full_url.split("/models/")[1].split(":")[0]
+        asked.append(model)
+        if model == "gemini-3.8-flash":
+            body = json.dumps({"error": {"status": "PERMISSION_DENIED",
+                                         "message": "The caller does not have permission"}}).encode()
+            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", {}, io.BytesIO(body))
+        resp = {"candidates": [{"content": {"parts": [{"text": json.dumps({"moments": [gm()]})}]}}]}
+        return io.BytesIO(json.dumps(resp).encode())
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", answer)
+    gem = gemini.Gemini(["gemini-3.8-flash", "gemini-flash-lite-latest"], 15, "watcher", api_key="K",
+                        usage=gemini.Usage(tmp_path / "usage.json"), retry_wait=None,
+                        model_budgets={"gemini-flash-lite-latest": 30})
+    fresh = {**sig("a", 100, 160, 5), "created_at": "2026-11-20T11:30:00Z"}
+    for status in ("new", "watch_wait"):     # also an upload refused before: no longer given up
+        asked.clear()
+        jobs = watcher.pick_jobs([cand("a", kind="long", dur="8198", status=status)], [fresh], RULES)
+        rows, wsig, wvid, notes = watcher.run(gem, jobs, set(), set(), RULES, 4, NOW)
+        assert asked == ["gemini-3.8-flash", "gemini-flash-lite-latest"]
+        assert wvid == {"a": "watched"} and wsig == {"a-100": "watched"}
+        assert [r["gate_status"] for r in rows] == ["ready"]
+        assert any("[gemini-flash-lite-latest]" in n for n in notes)
 
 
 def test_busy_twice_gives_up_and_failed_videos_are_skipped():

@@ -1417,3 +1417,17 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   short) refused twice -> watch_failed (`watcher.upload_refused_again`); streams keep waiting. Built on #96
   (unmerged). Owner side: 10-13 Dec batches (56 clips) not rendered, last YouTube post 5 Dec; the 13 Dec batch has 2
   more clips (05, 08) from The Weeknd's Game Awards video casgaAIJcSs. 407 tests.
+- 2026-12-15 (health check): all 44 runs in 24 h green (chain 4/4 + 3 live-mode chains, LiveChat 3 streams; Decider
+  14 Dec = 9 clips; Researcher 350/350 calls by the daily run + deep chain 02:02-03:28 UTC = 333 Shorts analysed;
+  Watcher 13 new moments, all ready with trick_fit / kallaway / story / style_fit, 10 calls; no quota errors). Fixed:
+  a 403 from Gemini is the MODEL's answer, not the video's. 30 Nov-14 Dec every Watcher 403 (~30) was a Flash call
+  (counter), Flash-Lite later opened 8 of the 9 videos Flash refused (23 moments; LDdxaVOHa-U alone 7 ready on 14 Dec)
+  and Flash never opened one it had refused; the 9th (ixA3VH_vvzo, a 10 h stream, 11 refusals 9-10 Dec) never reached
+  Flash-Lite and was lost. Each video reached Flash-Lite only by luck (Flash busy or out of budget), because
+  `lib/gemini` raised NotAccessible on the first model's 403. So #97's "probably age-restricted" was wrong: both of its
+  uploads opened on Flash-Lite at 13:06 UTC 14 Dec. Now a 403 (or a not-processed 400) sends the request on to the
+  next model; NotAccessible only when every model refused (or the others had no budget); a model that refused is not
+  asked again after a busy wait; the log notes the first refusal per model per run. #97's give-up rule for uploads now
+  means "every model refused twice". Built on #97 (unmerged): merging this merges #95-#97. `alerts.new_trick` still
+  says fast cuts (#5, winners 45% vs 43%) only because #97 isn't merged. Owner side: last YouTube post 5 Dec; 10-14 Dec
+  batches (65 clips) not rendered. 411 tests.

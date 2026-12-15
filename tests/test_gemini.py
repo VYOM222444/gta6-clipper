@@ -252,16 +252,92 @@ def test_other_http_400_stays_a_plain_error(monkeypatch):
     assert not isinstance(e.value, gemini.NotAccessible)
 
 
-def test_not_accessible_video_is_not_tried_on_other_models(tmp_path):
+REFUSED = "403 PERMISSION_DENIED: The caller does not have permission"
+
+
+def test_video_one_model_refuses_goes_to_the_next_model(tmp_path, capsys):
+    # 30 Nov-14 Dec: all ~30 Watcher 403s came from Flash; Flash-Lite later opened 8 of the 9 videos Flash
+    # refused (LDdxaVOHa-U: 7 ready moments on 14 Dec, after 2 refusals; -G3CZGKilpI after 6). The one never
+    # sent to Flash-Lite (ixA3VH_vvzo, 11 refusals in 24 h) was lost. A 403 is that model's answer.
     calls = []
 
     def post(url, body, key):
         calls.append(url)
-        raise gemini.NotAccessible("403 PERMISSION_DENIED: The caller does not have permission")
+        if "flash:" in url:
+            raise gemini.NotAccessible(REFUSED)
+        return ok_answer({"moments": [1]})
+    g = gemini.Gemini(["flash", "lite"], 15, "watcher", api_key="K", usage=usage(tmp_path), http_post=post,
+                      model_budgets={"lite": 30})
+    answer, model = g.generate_json(gemini.video_parts("https://www.youtube.com/watch?v=x"), "p", {})
+    assert answer == {"moments": [1]} and model == "lite" and len(calls) == 2
+    assert g.usage.used("watcher") == 1 and g.usage.used("watcher:lite") == 1   # the 403 still counts
+    assert g.models == ["flash", "lite"]            # Flash stays: it opens other videos
+    out = capsys.readouterr().out
+    assert "flash may not open a video" in out
+    g.generate_json(gemini.video_parts("https://www.youtube.com/watch?v=y"), "p", {})
+    assert "may not open" not in capsys.readouterr().out    # noted once per model per run
+
+
+def test_video_every_model_refuses_is_not_accessible(tmp_path):
+    calls = []
+
+    def post(url, body, key):
+        calls.append(url)
+        raise gemini.NotAccessible(REFUSED)
     g = gemini.Gemini(["m1", "m2"], 5, "watcher", api_key="K", usage=usage(tmp_path), http_post=post)
-    with pytest.raises(gemini.NotAccessible):
+    with pytest.raises(gemini.NotAccessible, match="PERMISSION_DENIED"):
         g.generate_json(gemini.video_parts("https://www.youtube.com/watch?v=x"), "p", {})
-    assert len(calls) == 1                     # same answer from every model: don't ask twice
+    assert len(calls) == 2                     # each model asked once
+    single = gemini.Gemini(["lite"], 5, "researcher", api_key="K", usage=usage(tmp_path), http_post=post)
+    with pytest.raises(gemini.NotAccessible):   # one model (the Researcher): same as before
+        single.generate_json(gemini.video_parts("https://www.youtube.com/watch?v=x"), "p", {})
+    assert len(calls) == 3
+
+
+def test_refusing_model_is_not_asked_again_after_a_busy_wait(tmp_path):
+    calls = []
+
+    def post(url, body, key):
+        calls.append(url.split("/models/")[1].split(":")[0])
+        if "flash:" in url:
+            raise gemini.NotAccessible(REFUSED)
+        if len(calls) <= 2:
+            raise gemini.Unavailable("503 UNAVAILABLE: high demand")
+        return ok_answer({"ok": 1})
+    waits = []
+    g = gemini.Gemini(["flash", "lite"], 5, "watcher", api_key="K", usage=usage(tmp_path), http_post=post,
+                      retry_wait=45, sleep=waits.append)
+    assert g.generate_json(gemini.video_parts("u"), "p", {}) == ({"ok": 1}, "lite")
+    assert calls == ["flash", "lite", "lite"] and waits == [45]
+    assert g.usage.used("watcher") == 2              # Flash's 403 + Flash-Lite's answer (its 503 refunded)
+
+    calls.clear()
+
+    def lite_always_busy(url, body, key):
+        calls.append(url)
+        if "flash:" in url:
+            raise gemini.NotAccessible(REFUSED)
+        raise gemini.Unavailable("503 UNAVAILABLE")
+    g2 = gemini.Gemini(["flash", "lite"], 5, "watcher", api_key="K", usage=usage(tmp_path),
+                       http_post=lite_always_busy, retry_wait=0, sleep=lambda s: None)
+    with pytest.raises(gemini.Transient):   # Flash-Lite only busy: retry the video later, it may open it
+        g2.generate_json(gemini.video_parts("u"), "p", {})
+    assert len(calls) == 3                  # Flash once, Flash-Lite in both rounds
+
+
+def test_refused_and_no_budget_on_the_other_model_is_not_accessible(tmp_path):
+    # Not BudgetReached: that would stop the whole Watcher run while Flash still has calls for other videos.
+    def post(url, body, key):
+        if "flash:" in url:
+            raise gemini.NotAccessible(REFUSED)
+        return ok_answer({"ok": 1})
+    u = usage(tmp_path)
+    u.add("watcher:lite", 30)
+    g = gemini.Gemini(["flash", "lite"], 15, "watcher", api_key="K", usage=u, http_post=post,
+                      model_budgets={"lite": 30})
+    with pytest.raises(gemini.NotAccessible):
+        g.generate_json(gemini.video_parts("u"), "p", {})
+    assert g.remaining() == 14
 
 
 def test_daily_quota_429_stops_that_model_for_the_rest_of_the_run(tmp_path):
