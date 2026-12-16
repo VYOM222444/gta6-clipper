@@ -221,7 +221,8 @@ def fallback_title(reason, max_chars=None):
 
 
 def fallback_text(m, max_chars=60):
-    hook = " ".join(str(m.get("hook_idea") or m.get("reason") or "Watch this").split()[:6])
+    # whole hook idea: finish_clip cuts it to the word limit on a whole phrase
+    hook = " ".join(str(m.get("hook_idea") or m.get("reason") or "Watch this").split())
     reason = " ".join(str(m.get("reason", "")).split())
     full = fallback_title(reason)
     happens = reason if GTA_ANY.search(reason) else f"GTA 6: {reason}"
@@ -283,13 +284,65 @@ def _cut_title(text, n):
     return out
 
 
+HOOK_END = re.compile(r"[?!]+$")
+# a cut hook also ends before a place / object phrase the cut broke ("... arrested in the funniest")
+HOOK_BREAKS = BREAKS | {"in", "on", "at", "of", "for", "from", "into", "onto", "inside", "under", "near",
+                        "through", "by"}
+# first words of a name a cut can split: "GTA" (6), "Vice" (City)
+NAME_START = {"gta", "vice"}
+
+
+def _cut_words(text, n):
+    """At most n words, ending on a whole phrase (the hook is burned into the clip; 15 Dec
+    "Worst time to run out of", 10 Dec "Bro what is happening in GTA"): end before the phrase the
+    cut broke if at least half is left, never on a small dangling word or a split name ("GTA"
+    without its "6"), stop at a comma; a cut question / exclamation keeps its "?" / "!"."""
+    words = str(text).split()
+    if len(words) <= n:
+        return " ".join(words)
+    end = HOOK_END.search(words[-1])
+    kept = words[:n]
+
+    def low(w):
+        return w.lower().strip(",.;:!?")
+
+    for i in range(len(kept) - 1, 0, -1):
+        if low(kept[i]) in HOOK_BREAKS:
+            if i >= (n + 1) // 2:
+                kept = kept[:i]
+            break
+    while len(kept) > 1 and (low(kept[-1]) in DANGLING or low(kept[-1]) in NAME_START):
+        kept.pop()
+        if kept[-1][-1] in ",;:.":   # a phrase ended there: "did that, no" -> "did that"
+            break
+    out = " ".join(kept).rstrip(",.;:-–&+")
+    if end and not HOOK_END.search(out):
+        out += end.group()
+    return out
+
+
+def topic_tags(raw, base):
+    """Clean topic hashtags (letters and digits), without the base tags or repeats. One string may
+    hold several tags (15 Dec: "#GTA6Robbery #FunnyGTA" became #GTA6RobberyFunnyGTA): split on "#"
+    and ","; the words of one tag ("GTA6 Police") are still joined."""
+    have = {b.lower() for b in base}
+    out = []
+    for item in raw or []:
+        for part in re.split(r"[#,]", str(item)):
+            t = "#" + TAG_RE.sub("", part)
+            if len(t) > 2 and t.lower() not in have:
+                have.add(t.lower())
+                out.append(t)
+    return out
+
+
 def finish_clip(m, text, rules):
     """Turn Gemini's (or fallback) text into a valid batch clip."""
     pk, hk, tl = rules["packaging"], rules["hook"], rules["title_label"]
     name = (m.get("channel_title") or "the creator").strip()
     handle = str(m.get("_handle") or "").strip()
     credit = handle if HANDLE_RE.fullmatch(handle) else name  # @handle links to the channel on YouTube
-    hook = " ".join(str(text.get("hook_text", "")).replace("#", "").split()[:hk["max_words"]])
+    hook = _cut_words(str(text.get("hook_text", "")).replace("#", ""), hk["max_words"])
     label_words = str(text.get("title_label", "")).upper().split()[:tl["max_words"]]
     while len(label_words) < tl["min_words"]:
         label_words.append("GTA 6" if not label_words else "MOMENT")
@@ -297,11 +350,7 @@ def finish_clip(m, text, rules):
     if "gta 6" not in title.lower() and "gta vi" not in title.lower():
         title = "GTA 6 " + title
     title = _cut_title(title, pk["title_max_chars"])
-    topic = []
-    for t in text.get("topic_hashtags") or []:
-        t = "#" + TAG_RE.sub("", str(t))
-        if len(t) > 2 and t.lower() not in {b.lower() for b in pk["base_hashtags"]} and t not in topic:
-            topic.append(t)
+    topic = topic_tags(text.get("topic_hashtags"), pk["base_hashtags"])
     hashtags = " ".join(pk["base_hashtags"] + topic[:2])
     line1 = _cut(text.get("what_happens") or m.get("reason", ""), 150)
     who = f"{credit} ({name})" if credit != name else credit

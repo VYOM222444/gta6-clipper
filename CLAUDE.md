@@ -1431,3 +1431,22 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   means "every model refused twice". Built on #97 (unmerged): merging this merges #95-#97. `alerts.new_trick` still
   says fast cuts (#5, winners 45% vs 43%) only because #97 isn't merged. Owner side: last YouTube post 5 Dec; 10-14 Dec
   batches (65 clips) not rendered. 411 tests.
+- 2026-12-16 (health check): all 50 runs in 24 h green (chain 4/4 + 4 live-mode chains, LiveChat 3 streams / 650 bins;
+  Decider 15 Dec = 8 clips: 5 from the 12:53 cron delivered 21.5 h late at 10:21 UTC, 3 from the scheduler; Researcher
+  116 Shorts analysed, the deep chain emptied the backlog at 00:08 UTC (169 of 350 calls that Pacific day; GitHub
+  delivered 1 of 8 deep crons); Watcher 2 new ready moments, both with trick_fit / kallaway / story / style_fit, 13
+  calls, 9 of them 403s; no quota errors). Fixed (Decider text): (1) a hook over 6 words was cut word by word and the
+  broken text burned into the clip: "Worst time to run out of" (2026-12-15-08), "Bro what is happening in GTA"
+  (12-10-13), "I am actually on time for" (11-24-11), "Bro is playing GTA 6 in" (11-22-01), "GTA 6 on PS5 Pro has"
+  (11-18-13). `decider._cut_words` cuts like `_cut_title`: ends before the phrase the cut broke (BREAKS + in / on / at /
+  of / for / from ...) when >= half is left, never on a dangling word or a split name (GTA, Vice), stops at a comma,
+  keeps a cut question's "?"; the fallback hook (Watcher's hook idea) is no longer pre-cut. (2) Gemini sometimes put both
+  topic hashtags in one string and the clean-up glued them: #GTA6RobberyFunnyGTA, #GTA6PoliceGamingFail,
+  #GTA6GameplayViceCity (15 Dec 13:29 run), #GTA6MomentsGTA6Moments (9 Dec), #funnyTechnoGamerz, #GTA6Policegaming
+  (6 Dec). `decider.topic_tags` splits on "#" and ",", drops repeats in any case. Built on #98 (unmerged): merging this
+  merges #95-#98. Seen, fixed by #98: Flash refused Techno Gamerz's v4u6ag51rnE ("I RENTED $500K LAMBORGHINI", long,
+  3.2M views in a day, 2 comment windows found 13:06 UTC 15 Dec) on all 8 tries and Flash-Lite was never asked; on main
+  its windows expire at the first Watcher run after 13:07 UTC 16 Dec (watch_failed). `alerts.new_trick` = fast cuts (#3,
+  2 of 6 rising stream clips) only because #97 isn't merged; with it (offline, today's sheet) the alert becomes cuts on
+  the beat (#4, 33% vs 13%). Owner side: last YouTube post 5 Dec, last render 9 Dec; 10-15 Dec batches (73 clips) not
+  rendered. 413 tests.
