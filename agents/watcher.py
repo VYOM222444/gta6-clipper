@@ -10,7 +10,8 @@ Gemini may not open the video (403, e.g. a live stream whose recording YouTube h
 yet: live mode starts Signals the minute the chat ends; or 400 "no supported video format": the
 recording is out but not processed yet): status watch_wait, the Signals windows
 stay pending and are tried again every run until `not_ready_retry_hours` after they were found,
-then watch_failed (a private or members-only video never opens).
+then watch_failed (a private or members-only video never opens). A normal upload (kind long /
+short: no recording to wait for) gets one more try, then watch_failed.
 Each call returns moments (exact start/end, what happens, content type, quality 1-10,
 standalone?, promo?, hook idea). A basic gate marks each one ready or rejected_*.
 Output -> `Moments` (source=watcher). Signal rows become gate_status=watched and the
@@ -564,6 +565,16 @@ def still_waiting(job, now, rules):
     return hours < rules["watcher"].get("not_ready_retry_hours", 24)
 
 
+UPLOAD_KINDS = {"long", "short"}   # normal uploads (Scout's kinds); streams are live_now / live_vod
+
+
+def upload_refused_again(c):
+    """A normal upload Gemini already refused (watch_wait) and refuses again never opens (e.g. age-restricted):
+    there is no stream recording to wait for. 13-14 Dec: two long uploads (published 8-15 h before) got 403 on
+    every run, 8 calls in 13 h, and each new Signals window restarted the 24 h wait."""
+    return c.get("kind") in UPLOAD_KINDS and c.get("status") == "watch_wait"
+
+
 def run(gem, jobs, used, block_ids, rules, per_run_cap, now, max_minutes=None, clock=time.monotonic):
     """Ask Gemini about jobs in parallel waves (free tier allows a few requests per minute).
     Returns (moment_rows, watched_signal_ids, watched_video_ids, notes)."""
@@ -597,6 +608,10 @@ def run(gem, jobs, used, block_ids, rules, per_run_cap, now, max_minutes=None, c
                     else:
                         notes.append(f"{vid}: {err} (will retry next run)")
                         watched_vid[vid] = "watch_retry"
+                elif isinstance(err, NotAccessible) and upload_refused_again(c):
+                    notes.append(f"{vid}: {err} (a normal upload refused twice: it never opens, e.g. "
+                                 "age-restricted: giving up)")
+                    watched_vid[vid] = "watch_failed"
                 elif isinstance(err, NotAccessible) and still_waiting(job, now, rules):
                     notes.append(f"{vid}: {err} (Gemini can't open it yet, e.g. a stream YouTube "
                                  "hasn't published or processed: will retry next run)")
