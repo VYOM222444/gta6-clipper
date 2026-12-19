@@ -20,9 +20,12 @@
   A daily 429 stops the run (BudgetReached). Only a 429 that names a quota ("Quota exceeded for
   metric: ..., limit: 500") is the daily limit; a bare "Resource has been exhausted (e.g. check
   quota)" is Google short of capacity (Busy): waited out and retried like a per-minute 429.
-- A 403 means Gemini may not open that video (private, members-only, or a live stream whose
-  recording YouTube hasn't published yet): NotAccessible, the same for every model. So is a 400
-  saying the video has no playable copy yet (a stream's recording YouTube hasn't processed).
+- A 403 means that MODEL may not open that video (private, members-only, a live stream whose
+  recording YouTube hasn't published yet, or a video one model refuses and another opens). So is a 400
+  saying the video has no playable copy yet (a stream's recording YouTube hasn't processed). The
+  request goes on to the next model; only when every model refused is it NotAccessible. 30 Nov-14 Dec:
+  every 403 came from Flash, and Flash-Lite opened 8 of the 9 videos Flash refused (the 9th, never sent
+  to Flash-Lite, was lost after 11 refusals). A model that refused is not asked again in a retry round.
 - Network trouble (connection refused or dropped mid-answer, no answer in time) is Transient:
   the request moves to the next model / is retried later; it never crashes the run.
 - Requests are paced to `requests_per_minute` (free tier: 5/min for Flash), shared by all
@@ -63,9 +66,11 @@ class ModelNotFound(GeminiError):
 
 
 class NotAccessible(GeminiError):
-    """403: Gemini may not open this video right now (private / members-only, or a live stream
-    whose recording YouTube hasn't published yet), or 400 NOT_PROCESSED: the recording is published
-    but YouTube hasn't processed it yet. Every model gives the same answer."""
+    """403: this model may not open this video right now (private / members-only, a live stream
+    whose recording YouTube hasn't published yet, or a video only another model opens), or 400
+    NOT_PROCESSED: the recording is published but YouTube hasn't processed it yet. Raised by
+    generate_json only when every model refused (models don't all give the same answer: Flash
+    refuses videos Flash-Lite opens)."""
 
 
 # 400 answers that mean "this YouTube video has no playable copy (yet)", seen on live streams asked
@@ -248,6 +253,7 @@ class Gemini:
         # and they count as 0 calls left (our own counter can be lower than Google's)
         self._exhausted = set()
         self._busy_noted = set()   # models whose bare 429 ("busy") is already in the log this run
+        self._refused_noted = set()   # models whose 403 ("may not open this video") is in the log this run
         # count 503 answers as calls (Google does): for the Researcher, whose hundreds of calls a day
         # share Flash-Lite's free daily limit with the Watcher's fallback and the Decider
         self.count_unavailable = count_unavailable
@@ -286,12 +292,14 @@ class Gemini:
     def generate_json(self, parts, prompt, schema, temperature=0.4, media_resolution="MEDIA_RESOLUTION_LOW"):
         """Answer from the first model that serves the request. If all are busy, wait
         `retry_wait` s and go through the list once more (unless retry_wait is None), or with
-        `retry_waits`, one more round after each of those waits."""
+        `retry_waits`, one more round after each of those waits. A model that refused the video
+        (NotAccessible) is not asked again in a later round; NotAccessible only when all refused."""
         if self.retry_waits is not None:
             waits = list(self.retry_waits)
         else:
             waits = [] if self.retry_wait is None else [self.retry_wait]
         last = None
+        refused = {}   # model -> its NotAccessible answer for this request
         for r in range(len(waits) + 1):
             if r:
                 if self.retry_waits is not None:   # one important request: say why the run waits
@@ -299,12 +307,14 @@ class Gemini:
                           f"{waits[r - 1]:.0f} s, then trying again ({r} of {len(waits)})", flush=True)
                 self._sleep(waits[r - 1])
             try:
-                return self._try_models(parts, prompt, schema, temperature, media_resolution)
+                return self._try_models(parts, prompt, schema, temperature, media_resolution, refused)
             except Transient as e:
                 last = e
         raise last
 
-    def _try_models(self, parts, prompt, schema, temperature, media_resolution="MEDIA_RESOLUTION_LOW"):
+    def _try_models(self, parts, prompt, schema, temperature, media_resolution="MEDIA_RESOLUTION_LOW",
+                    refused=None):
+        refused = {} if refused is None else refused
         body = {
             "contents": [{"role": "user", "parts": list(parts) + [{"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json",
@@ -314,6 +324,8 @@ class Gemini:
             body["generationConfig"]["mediaResolution"] = media_resolution   # (images with text: MEDIUM)
         last, busy = None, None
         for model in list(self.models):
+            if model in refused:
+                continue  # it refused this video earlier in this request: it would answer the same
             try:
                 return self._one(model, body), model
             except ModelNotFound as e:
@@ -324,14 +336,29 @@ class Gemini:
                         self.models.remove(model)
             except BudgetReached as e:
                 last = e  # this model's daily budget is used: try the next model
+            except NotAccessible as e:
+                refused[model] = e  # this model may not open the video: another one may (14 Dec)
+                self._note_refusal(model, e)
             except Transient as e:
                 last = busy = e  # busy: try the next model for this request
         if busy is not None:
             raise busy  # at least one model was only busy: worth retrying later
+        if refused:
+            # every model that could be asked refused (any other one had no budget left / no such model)
+            raise list(refused.values())[-1]
         if isinstance(last, BudgetReached):
             raise last
         raise GeminiError(f"no configured model worked ({last}). Update gemini models in "
                           "config/settings.json")
+
+    def _note_refusal(self, model, err):
+        """Once per model per run in the log, so a health check sees which model refuses videos."""
+        with self._lock:
+            first = model not in self._refused_noted
+            self._refused_noted.add(model)
+        if first and len(self.models) > 1:
+            print(f"note: {model} may not open a video ({str(err)[:70]}); the other model(s) are asked "
+                  "too (a video waits only when every model refuses)", flush=True)
 
     def _one(self, model, body):
         for attempt in (0, 1):

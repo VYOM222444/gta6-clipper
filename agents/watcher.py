@@ -8,9 +8,11 @@ Gemini busy (503/timeout): the video is retried once next run (status watch_retr
 it becomes watch_failed so it can't burn the daily budget.
 Gemini may not open the video (403, e.g. a live stream whose recording YouTube hasn't published
 yet: live mode starts Signals the minute the chat ends; or 400 "no supported video format": the
-recording is out but not processed yet): status watch_wait, the Signals windows
+recording is out but not processed yet): first the next model is asked (Flash refuses videos
+Flash-Lite opens, lib/gemini); only when every model refused: status watch_wait, the Signals windows
 stay pending and are tried again every run until `not_ready_retry_hours` after they were found,
-then watch_failed (a private or members-only video never opens).
+then watch_failed (a private or members-only video never opens). A normal upload (kind long /
+short: no recording to wait for) gets one more try, then watch_failed.
 Each call returns moments (exact start/end, what happens, content type, quality 1-10,
 standalone?, promo?, hook idea). A basic gate marks each one ready or rejected_*.
 Output -> `Moments` (source=watcher). Signal rows become gate_status=watched and the
@@ -564,6 +566,17 @@ def still_waiting(job, now, rules):
     return hours < rules["watcher"].get("not_ready_retry_hours", 24)
 
 
+UPLOAD_KINDS = {"long", "short"}   # normal uploads (Scout's kinds); streams are live_now / live_vod
+
+
+def upload_refused_again(c):
+    """A normal upload every model already refused (watch_wait) and refuses again never opens (e.g. private or
+    age-restricted): there is no stream recording to wait for. 13-14 Dec: two long uploads got 403 on every run
+    (8 calls in 13 h, each new Signals window restarted the 24 h wait); those 403s all came from Flash, and
+    Flash-Lite opened both on 14 Dec, so lib/gemini now asks the next model before a video counts as refused."""
+    return c.get("kind") in UPLOAD_KINDS and c.get("status") == "watch_wait"
+
+
 def run(gem, jobs, used, block_ids, rules, per_run_cap, now, max_minutes=None, clock=time.monotonic):
     """Ask Gemini about jobs in parallel waves (free tier allows a few requests per minute).
     Returns (moment_rows, watched_signal_ids, watched_video_ids, notes)."""
@@ -597,6 +610,10 @@ def run(gem, jobs, used, block_ids, rules, per_run_cap, now, max_minutes=None, c
                     else:
                         notes.append(f"{vid}: {err} (will retry next run)")
                         watched_vid[vid] = "watch_retry"
+                elif isinstance(err, NotAccessible) and upload_refused_again(c):
+                    notes.append(f"{vid}: {err} (a normal upload every model refused twice: it never opens, "
+                                 "e.g. private or age-restricted: giving up)")
+                    watched_vid[vid] = "watch_failed"
                 elif isinstance(err, NotAccessible) and still_waiting(job, now, rules):
                     notes.append(f"{vid}: {err} (Gemini can't open it yet, e.g. a stream YouTube "
                                  "hasn't published or processed: will retry next run)")
