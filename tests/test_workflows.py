@@ -98,18 +98,27 @@ def guard_script(name):
 
 def run_guard(tmp_path, name, event, from_trigger, hours_ago=None, runs=None, fail_runs=0, fail_jobs=0,
               log=None):
-    """Run the real guard script with a fake `gh`. `runs` = the earlier successful runs, newest
-    first, as (event, hours ago its real job started); default: one scheduler run `hours_ago` ago.
+    """Run the real guard script with a fake `gh`. `runs` = the earlier runs, newest first, as
+    (event, hours ago its real job started[, conclusion (default success)[, listed (default True)]]);
+    default: one scheduler run `hours_ago` ago. `listed` False = a successful run GitHub's
+    `runs?status=success` list leaves out (10 Dec). The run being checked comes first, in progress.
     The fake answers the runs list through jq with the guard's own `-q` filter, like gh does; its
     first `fail_runs` runs-list calls and first `fail_jobs` jobs calls fail like GitHub's HTTP 502.
     `sleep` is faked too. The script's stdout is appended to `log` (a list) if given."""
     runs = runs if runs is not None else [("workflow_dispatch", hours_ago)]
+    runs = [tuple(r) + ("success", True)[len(r) - 2:] for r in runs]
     script = guard_script(name).replace("${{ github.event_name }}", event) \
         .replace("${{ inputs.from_trigger }}", from_trigger)
     now = datetime.now(timezone.utc)
-    fake_runs = json.dumps({"workflow_runs": [{"id": i + 1, "event": ev} for i, (ev, _) in enumerate(runs)]})
+    current = {"id": 999, "event": event, "status": "in_progress", "conclusion": None}
+    listed = [{"id": i + 1, "event": ev, "status": "completed", "conclusion": c}
+              for i, (ev, _, c, _) in enumerate(runs)]
+    fake_runs = json.dumps({"workflow_runs": [current] + listed})
+    # what GitHub's `?status=success` list answers: successful runs only, minus the ones it leaves out
+    fake_filtered = json.dumps({"workflow_runs": [r for r, (_, _, c, shown) in zip(listed, runs)
+                                                  if c == "success" and shown]})
     started = {f"FAKE_STARTED_{i + 1}": (now - timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
-               for i, (_, h) in enumerate(runs)}
+               for i, (_, h, _, _) in enumerate(runs)}
     fake_dir = tmp_path / "fake"           # call counters, fresh for every run
     shutil.rmtree(fake_dir, ignore_errors=True)
     fake_dir.mkdir()
@@ -122,7 +131,8 @@ def run_guard(tmp_path, name, event, from_trigger, hours_ago=None, runs=None, fa
                   'if [ "$n" -le "${fail:-0}" ]; then echo "gh: Server Error (HTTP 502)" >&2; exit 1; fi\n'
                   'case "$kind" in\n'
                   '  jobs) id=${2%/jobs}; id=${id##*/}; eval "echo \\"\\$FAKE_STARTED_$id\\"" ;;\n'
-                  '  *) printf "%s" "$FAKE_RUNS" | jq -r "$4" ;;\n'
+                  '  *) data=$FAKE_RUNS; case "$2" in *status=success*) data=$FAKE_RUNS_FILTERED ;; esac\n'
+                  '     printf "%s" "$data" | jq -r "$4" ;;\n'
                   'esac\n')
     gh.chmod(0o755)
     sleep = tmp_path / "sleep"
@@ -132,7 +142,7 @@ def run_guard(tmp_path, name, event, from_trigger, hours_ago=None, runs=None, fa
     out.write_text("")
     env = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}",
            "GITHUB_OUTPUT": str(out), "GITHUB_REPOSITORY": "owner/repo", "FAKE_RUNS": fake_runs,
-           "FAKE_DIR": str(fake_dir), "FAKE_FAIL_runs": str(fail_runs), "FAKE_FAIL_jobs": str(fail_jobs),
+           "FAKE_RUNS_FILTERED": fake_filtered, "FAKE_DIR": str(fake_dir), "FAKE_FAIL_runs": str(fail_runs), "FAKE_FAIL_jobs": str(fail_jobs),
            **started}
     p = subprocess.run(["bash", "-e", "-c", script], env=env, check=True, capture_output=True, text=True)
     if log is not None:
@@ -189,6 +199,24 @@ def test_guard_survives_a_github_api_502(tmp_path, name):
     # without trouble nothing changes
     assert run_guard(tmp_path, name, "workflow_dispatch", "1", 1) == "skip=true"
     assert (tmp_path / "fake" / "sleeps").exists() is False
+
+
+@needs_bash_jq
+@pytest.mark.parametrize("name,hours", [("scout.yml", 5), ("watcher.yml", 2), ("researcher.yml", 20),
+                                        ("decider.yml", 20)])
+def test_guard_sees_runs_missing_from_githubs_success_list(tmp_path, name, hours):
+    # 10 Dec: GitHub's `runs?status=success` list left out successful runs (~2% of them): Scout's 19:05 UTC
+    # run, so the 23:26 backup cron ran a chain 4.4 h after it, and the Decider's 13:29 UTC run, so that
+    # day's backup cron, delivered 17 h late (06:13 UTC 11 Dec), made an early 7-clip batch at 11:43 IST.
+    # The guards now list every run and keep the successful ones themselves.
+    left_out = [("workflow_dispatch", hours / 2, "success", False), ("workflow_dispatch", hours + 3)]
+    assert run_guard(tmp_path, name, "schedule", "", runs=left_out) == "skip=true"
+    scheduler = [("workflow_dispatch", hours / 4, "success", False), ("workflow_dispatch", hours + 3)]
+    assert run_guard(tmp_path, name, "workflow_dispatch", "1", runs=scheduler) == "skip=true"
+    # a failed run still doesn't count, nor does the run being checked (in progress)
+    failed = [("workflow_dispatch", hours / 2, "failure"), ("workflow_dispatch", hours + 3)]
+    assert run_guard(tmp_path, name, "schedule", "", runs=failed) == "skip=false"
+    assert run_guard(tmp_path, name, "schedule", "", runs=[]) == "skip=false"
 
 
 def test_chain_starts_retry_a_github_api_502():
