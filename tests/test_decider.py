@@ -99,6 +99,54 @@ def test_long_titles_are_cut_on_a_whole_phrase():
     assert clip["title"] == "GTA 6 discussions reveal massive cut content 🎰"
 
 
+def test_long_hooks_are_cut_on_a_whole_phrase():
+    # Gemini wrote hooks over the 6-word limit and the plain cut burned these into the clips:
+    # "Worst time to run out of" (2026-12-15-08), "Bro what is happening in GTA" (2026-12-10-13),
+    # "GTA 6 on PS5 Pro has" (2026-11-18-13), "Bro is playing GTA 6 in" (2026-11-22-01)
+    m = {**mom("v1-g100", "v1"), "_brand": "wasted_again"}
+
+    def hook(text):
+        return decider.finish_clip(m, {"title": "GTA 6 jet ski", "hook_text": text,
+                                       "title_label": "JET SKI"}, R)["hook_text"]
+    assert hook("Worst time to run out of gas") == "Worst time to run out"
+    assert hook("Bro what is happening in GTA 6") == "Bro what is happening"     # never a bare "GTA"
+    assert hook("GTA 6 on PS5 Pro has insane graphics") == "GTA 6 on PS5 Pro"
+    assert hook("Bro is playing GTA 6 in VR") == "Bro is playing GTA 6"
+    assert hook("Never trust this alligator in Vice City") == "Never trust this alligator"
+    # ends before the phrase the cut broke, or at a comma; a cut question keeps its "?"
+    assert hook("Lucia gets arrested in the funniest way ever") == "Lucia gets arrested"
+    assert hook("Wait, he really did that, no way") == "Wait, he really did that"
+    assert hook("Can he escape before the cops get him?") == "Can he escape?"
+    assert hook("Is this the best car in GTA 6?") == "Is this the best car?"
+    # up to 6 words: untouched, even when it ends on "this?!"
+    assert hook("Grinding all day for this?!") == "Grinding all day for this?!"
+    assert hook("Can he escape before time expires?") == "Can he escape before time expires?"
+    # the fallback hook (the Watcher's hook idea, Gemini busy) is cut the same way
+    fm = {**m, "hook_idea": "He ran out of fuel in the middle of the ocean"}
+    clip = decider.finish_clip(fm, decider.fallback_text(fm), R)
+    assert clip["hook_text"] == "He ran out of fuel"
+    good, bad = publish_batch.build_rows({"batch_id": "2026-12-16", "clips": [clip]},
+                                         {"v1-g100": {**fm, "gate_status": "ready"}}, [], S, R)
+    assert bad == [], bad
+
+
+def test_topic_hashtags_in_one_string_stay_separate():
+    # 15 Dec: Gemini put both topic tags in one string and the clean-up glued them into
+    # #GTA6RobberyFunnyGTA, #GTA6PoliceGamingFail, #GTA6GameplayViceCity (9 Dec: #GTA6MomentsGTA6Moments)
+    m = {**mom("v1-g100", "v1"), "_brand": "wasted_again"}
+
+    def tags(topic):
+        return decider.finish_clip(m, {"title": "GTA 6 store robbery", "hook_text": "h", "title_label": "A B",
+                                       "topic_hashtags": topic}, R)["hashtags"]
+    base = "#GTA6 #GTA6Shorts #Shorts"
+    assert tags(["#GTA6Robbery #FunnyGTA"]) == f"{base} #GTA6Robbery #FunnyGTA"
+    assert tags(["#GTA6Moments #GTA6Moments"]) == f"{base} #GTA6Moments"
+    assert tags(["#GTA6Police, #GamingFail", "#Extra"]) == f"{base} #GTA6Police #GamingFail"
+    assert tags(["#gta6police", "#GTA6Police", "#Shorts #ViceCity"]) == f"{base} #gta6police #ViceCity"
+    assert tags(["GTA6 Police"]) == f"{base} #GTA6Police"          # one tag's words are still joined
+    assert tags([]) == base
+
+
 def test_plan_tops_up_today_and_numbers_after_existing():
     moments = [mom(f"m{i}", f"v{i}", channel=f"C{i}") for i in range(10)]
     batch_rows = [{"batch_id": "2026-11-23-01", "brand": "wasted_again", "content_type": "chaos"},

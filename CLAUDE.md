@@ -1379,3 +1379,74 @@ says so and only likes/comments are filled. Meta's numbers can lag up to 48 h.
   = not scored yet, allowed). Kept as is (owner): mild facecam boost, GTA V footage allowed. Findings not fixed:
   7 of 8 sources had no facecam at all; clip 02 opened on 5 s of flat underwater green (story gate should stop
   those). Checked on synthetic split + full clips through render_ref8. 400 tests.
+- 2026-12-11 (health check): all 47 runs green (chain 4/4 + 1 live-mode chain; Researcher 350/350 calls by the deep chain
+  18:59-19:58 UTC 10 Dec = 304 Shorts analysed, so the 02:02 daily and the late fresh run had no calls left; Watcher 17
+  new moments, 16 ready, all with trick_fit / kallaway / story, 14 of 45 calls; Decider 10 Dec = 23 clips; no quota
+  errors). Fixed: GitHub's `runs?status=success` list leaves out some successful runs (~2%: 2 of 59 Scout, 2 of 44
+  Decider, 1 of 58 Researcher runs; the unfiltered list has them all), and all 4 guards read it. Scout's 19:05 UTC run
+  was missing, so the 23:26 backup cron ran a chain 4.4 h after it (the 01:05 scheduler start was then skipped); the
+  Decider's 13:29 UTC run was missing, so 10 Dec's 12:53 UTC cron, delivered 17 h late (06:13 UTC 11 Dec), made an
+  early 7-clip 11 Dec batch at 11:43 IST (the evening scheduler run still tops it up). Guards now list the last 30 runs
+  unfiltered and keep `conclusion == "success"` themselves (8 -> 30: a day of deep runs can push the daily Researcher
+  run past 8). The test fake answers `?status=success` like GitHub (a run left out). Checked read-only against the
+  live API (the Decider guard now sees 10 Dec 13:29). No new-trick alert (viral top 3 for stream clips all built).
+  Owner side: last YouTube post 5 Dec; 10 Dec batch (23) not rendered. 404 tests.
+- 2026-12-13 (health check): all 39 runs in 24 h green (chain 4/4; Decider 12 Dec = 9 clips, every usable moment;
+  Researcher 350/350 calls by the deep chain 22:47-23:37 UTC 12 Dec = 347 Shorts analysed; Watcher 15 new moments, 13
+  usable, all with trick_fit / kallaway / story, 14 calls; no quota errors). Fixed: `alerts.new_trick` said "NEW VIRAL
+  TRICK not built yet: emoji / sticker pop-ups" (#1-#3 since 12 Dec) while ref8's Gemini graphics put emoji + stickers on
+  every clip since 8 Dec (Batch tags `emoji,sticker`) and classic stickers are at 1.0: lib/skills `emoji_or_stickers`
+  was never flipped to have=True. Now it counts as built (HAVE IT, Examples have_skill yes, part of `style.viral_tricks`
+  for the Watcher's trick_fit). On today's sheet the alert becomes "no unbuilt trick in the viral top 5" (on the 02:03
+  data: voiceover narration #5, 12 winners). New test: every trick a switched-on renderer skill adds must count as
+  built. Built on #95 (unmerged) so the two CLAUDE.md entries can't conflict. Not fixed (owner's call): batch clip
+  2026-12-12-05 + 2 ready moments come from The Weeknd's Game Awards performance video (casgaAIJcSs, song + cutscenes:
+  claim risk); LiveChat idle since 12 Dec 07:47 UTC (no live stream in Scout's top 50). Owner side: last YouTube post
+  5 Dec; 18 ref8 clips of 8-9 Dec rendered, not posted; 10-12 Dec batches (46 clips) not rendered. 405 tests.
+- 2026-12-14 (health check): all 51 runs in 24 h green (one Researcher cron cancelled while the deep chain ran; chain
+  4/4 + 4 live-mode chains, LiveChat 4 streams / 856 bins; Decider 13 Dec = 10 clips, every usable moment; Researcher
+  350/350 calls by the deep chain 13:56-14:40 UTC 13 Dec = 324 Shorts analysed; Watcher 6 new usable moments, all with
+  trick_fit / kallaway / story / style_fit; no quota errors). Fixed: (1) `alerts.new_trick` said "NEW VIRAL TRICK not
+  built yet: fast cuts (8+ cuts)" (#1 for stream clips, 8 winners, since 13 Dec) while ref8's framing cuts keep every
+  clip at the references' 31.4 cuts/min (8 cuts in a 15 s clip; the Batch tag cutsN counts only the added cuts):
+  lib/skills `fast_cuts` now counts as built. On today's data (with #96) the alert becomes "no unbuilt trick in the
+  viral top 5" and `style.viral_tricks` = fast cuts, zoom punch-ins, split-screen facecam. (2) Gemini answered 403 for
+  two normal long uploads (-G3CZGKilpI, LDdxaVOHa-U; first tried 15 h / 8 h after publishing, probably age-restricted)
+  on every run: 8 of the Watcher's 15 calls in 24 h, all on Flash, and each new Signals window restarted the 24 h
+  wait. Since 28 Nov every 403 that cleared was a live VOD (9, within 0.5-4 h). Now a normal upload (kind long /
+  short) refused twice -> watch_failed (`watcher.upload_refused_again`); streams keep waiting. Built on #96
+  (unmerged). Owner side: 10-13 Dec batches (56 clips) not rendered, last YouTube post 5 Dec; the 13 Dec batch has 2
+  more clips (05, 08) from The Weeknd's Game Awards video casgaAIJcSs. 407 tests.
+- 2026-12-15 (health check): all 44 runs in 24 h green (chain 4/4 + 3 live-mode chains, LiveChat 3 streams; Decider
+  14 Dec = 9 clips; Researcher 350/350 calls by the daily run + deep chain 02:02-03:28 UTC = 333 Shorts analysed;
+  Watcher 13 new moments, all ready with trick_fit / kallaway / story / style_fit, 10 calls; no quota errors). Fixed:
+  a 403 from Gemini is the MODEL's answer, not the video's. 30 Nov-14 Dec every Watcher 403 (~30) was a Flash call
+  (counter), Flash-Lite later opened 8 of the 9 videos Flash refused (23 moments; LDdxaVOHa-U alone 7 ready on 14 Dec)
+  and Flash never opened one it had refused; the 9th (ixA3VH_vvzo, a 10 h stream, 11 refusals 9-10 Dec) never reached
+  Flash-Lite and was lost. Each video reached Flash-Lite only by luck (Flash busy or out of budget), because
+  `lib/gemini` raised NotAccessible on the first model's 403. So #97's "probably age-restricted" was wrong: both of its
+  uploads opened on Flash-Lite at 13:06 UTC 14 Dec. Now a 403 (or a not-processed 400) sends the request on to the
+  next model; NotAccessible only when every model refused (or the others had no budget); a model that refused is not
+  asked again after a busy wait; the log notes the first refusal per model per run. #97's give-up rule for uploads now
+  means "every model refused twice". Built on #97 (unmerged): merging this merges #95-#97. `alerts.new_trick` still
+  says fast cuts (#5, winners 45% vs 43%) only because #97 isn't merged. Owner side: last YouTube post 5 Dec; 10-14 Dec
+  batches (65 clips) not rendered. 411 tests.
+- 2026-12-16 (health check): all 50 runs in 24 h green (chain 4/4 + 4 live-mode chains, LiveChat 3 streams / 650 bins;
+  Decider 15 Dec = 8 clips: 5 from the 12:53 cron delivered 21.5 h late at 10:21 UTC, 3 from the scheduler; Researcher
+  116 Shorts analysed, the deep chain emptied the backlog at 00:08 UTC (169 of 350 calls that Pacific day; GitHub
+  delivered 1 of 8 deep crons); Watcher 2 new ready moments, both with trick_fit / kallaway / story / style_fit, 13
+  calls, 9 of them 403s; no quota errors). Fixed (Decider text): (1) a hook over 6 words was cut word by word and the
+  broken text burned into the clip: "Worst time to run out of" (2026-12-15-08), "Bro what is happening in GTA"
+  (12-10-13), "I am actually on time for" (11-24-11), "Bro is playing GTA 6 in" (11-22-01), "GTA 6 on PS5 Pro has"
+  (11-18-13). `decider._cut_words` cuts like `_cut_title`: ends before the phrase the cut broke (BREAKS + in / on / at /
+  of / for / from ...) when >= half is left, never on a dangling word or a split name (GTA, Vice), stops at a comma,
+  keeps a cut question's "?"; the fallback hook (Watcher's hook idea) is no longer pre-cut. (2) Gemini sometimes put both
+  topic hashtags in one string and the clean-up glued them: #GTA6RobberyFunnyGTA, #GTA6PoliceGamingFail,
+  #GTA6GameplayViceCity (15 Dec 13:29 run), #GTA6MomentsGTA6Moments (9 Dec), #funnyTechnoGamerz, #GTA6Policegaming
+  (6 Dec). `decider.topic_tags` splits on "#" and ",", drops repeats in any case. Built on #98 (unmerged): merging this
+  merges #95-#98. Seen, fixed by #98: Flash refused Techno Gamerz's v4u6ag51rnE ("I RENTED $500K LAMBORGHINI", long,
+  3.2M views in a day, 2 comment windows found 13:06 UTC 15 Dec) on all 8 tries and Flash-Lite was never asked; on main
+  its windows expire at the first Watcher run after 13:07 UTC 16 Dec (watch_failed). `alerts.new_trick` = fast cuts (#3,
+  2 of 6 rising stream clips) only because #97 isn't merged; with it (offline, today's sheet) the alert becomes cuts on
+  the beat (#4, 33% vs 13%). Owner side: last YouTube post 5 Dec, last render 9 Dec; 10-15 Dec batches (73 clips) not
+  rendered. 413 tests.
