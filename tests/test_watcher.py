@@ -186,6 +186,31 @@ def test_video_gemini_cannot_open_yet_is_retried_then_given_up():
     assert wvid == {"b": "watch_failed"}
 
 
+def test_normal_upload_refused_twice_is_given_up():
+    # 13-14 Dec: Gemini answered 403 for two long uploads (-G3CZGKilpI published 15 h before the first try,
+    # LDdxaVOHa-U 8 h) on every run, 8 calls in 13 h, and each new Signals window restarted the 24 h wait.
+    # A normal upload has no recording to wait for; a stream still waits for its recording.
+    from lib.gemini import NotAccessible
+
+    class NoGem(FakeGem):
+        def generate_json(self, parts, prompt, schema):
+            self.calls_this_run += 1
+            raise NotAccessible("403 PERMISSION_DENIED: The caller does not have permission")
+    fresh = {**sig("a", 100, 160, 5), "created_at": "2026-11-20T11:30:00Z"}   # found 30 min ago
+    jobs = watcher.pick_jobs([cand("a", kind="long", dur="4818")], [fresh], RULES)
+    _, wsig, wvid, _ = watcher.run(NoGem([]), jobs, set(), set(), RULES, 4, NOW)
+    assert wvid == {"a": "watch_wait"} and wsig == {}          # first refusal: one more try next run
+    jobs = watcher.pick_jobs([cand("a", kind="long", dur="4818", status="watch_wait")], [fresh], RULES)
+    _, wsig, wvid, notes = watcher.run(NoGem([]), jobs, set(), set(), RULES, 4, NOW)
+    assert wvid == {"a": "watch_failed"} and wsig == {}        # second refusal: given up
+    assert any("refused twice" in n for n in notes)
+    assert not watcher.pick_jobs([cand("a", kind="long", dur="4818", status="watch_failed")], [fresh], RULES)
+    stream = {**fresh, "moment_id": "s-100", "video_id": "s"}
+    jobs = watcher.pick_jobs([cand("s", kind="live_vod", dur="0", status="watch_wait")], [stream], RULES)
+    _, _, wvid, _ = watcher.run(NoGem([]), jobs, set(), set(), RULES, 4, NOW)
+    assert wvid == {"s": "watch_wait"}                          # a stream keeps waiting for its recording
+
+
 def test_stream_recording_not_processed_yet_waits_instead_of_failing(monkeypatch, tmp_path):
     # 2 Dec 20:37 UTC: live mode asked Gemini about RUglDhbZ7S4 a minute after its chat ended and got
     # 400 "no supported video format" (YouTube hadn't processed the recording yet): the video became
